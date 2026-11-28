@@ -80,3 +80,49 @@ test("T-0814: обычный файл в папке projects не роняет �
   writeFileSync(join(base, "projects", "-p", "a.jsonl"), "{}\n");
   assert.equal(latestAnyJsonl(base), join(base, "projects", "-p", "a.jsonl"));
 });
+
+// T-0814 доделка: цена из расшифровки — ведущая сессия и субагенты, по PRICES.
+import { priceOf, sessionCost, PRICES } from "./run-usage.mjs";
+
+test("цена ответа: ввод, вывод, чтение кэша, запись 5 минут и час", () => {
+  // Opus 5.5: 1 млн чтения кэша = 0,2; 1 млн вывода = 20; запись 5 мин 1 млн = 5; запись час 1 млн = 8
+  assert.equal(priceOf("claude-opus-5-5", { input_tokens: 0, output_tokens: 1e6, cache_read_input_tokens: 1e6, cache_creation_input_tokens: 2e6,
+    cache_creation: { ephemeral_5m_input_tokens: 1e6, ephemeral_1h_input_tokens: 1e6 } }), 0.2 + 20 + 5 + 8);
+  // без разбивки по сроку — запись считается как 5 минут
+  assert.equal(priceOf("claude-sonnet-5-5", usage(1e6, 0, 0, 1e6)), 2 + 2.5);
+  assert.equal(priceOf("claude-opus-5-5[1m]", usage(1e6, 0)), 4);
+  assert.equal(priceOf("claude-neizvestnaya", usage(1, 1)), null);
+  assert.deepEqual(Object.keys(PRICES).sort(), ["claude-fable-5-2", "claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"]);
+});
+
+test("Haiku 5.5: запрос длиннее 100 тыс. токенов — по высокой цене", () => {
+  assert.equal(priceOf("claude-haiku-5-5", usage(100_000, 0)), 0.01);
+  assert.equal(priceOf("claude-haiku-5-5", usage(200_000, 0)), 0.1);
+});
+
+test("цена сессии: субагенты считаются, ответ один раз на message.id, служебные пропускаются", () => {
+  const lead = [
+    rec({ type: "assistant", message: { id: "m1", model: "claude-opus-5-5", usage: usage(0, 1e6) } }),
+    rec({ type: "assistant", message: { id: "m1", model: "claude-opus-5-5", usage: usage(0, 1e6) } }),
+    rec({ type: "assistant", message: { id: "x", model: "<synthetic>", usage: usage(0, 0) } }),
+  ].join("\n");
+  const sub = rec({ type: "assistant", isSidechain: true, message: { id: "s1", model: "claude-sonnet-5-5", usage: usage(0, 1e6) } });
+  assert.equal(sessionCost([lead, sub]), 30);
+  assert.equal(sessionCost([""]), null);
+  assert.equal(sessionCost([lead, rec({ type: "assistant", message: { id: "z", model: "claude-novaya", usage: usage(1, 1) } })]), null);
+});
+
+test("main: cost_usd вместе с субагентами из <сессия>/subagents/", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ru-cost-"));
+  const f = join(dir, "s1.jsonl");
+  writeFileSync(f, rec({ type: "assistant", timestamp: "2026-11-28T10:00:00.000Z", message: { id: "m1", model: "claude-sonnet-5-5", usage: usage(0, 1e6) } }) + "\n");
+  mkdirSync(join(dir, "s1", "subagents"), { recursive: true });
+  writeFileSync(join(dir, "s1", "subagents", "agent-a.jsonl"), rec({ type: "assistant", isSidechain: true, message: { id: "a1", model: "claude-opus-5-5", usage: usage(0, 1e6) } }) + "\n");
+  const out = [];
+  const log = console.log;
+  console.log = (s) => out.push(String(s));
+  try { main([f]); } finally { console.log = log; }
+  const r = JSON.parse(out[0]);
+  assert.equal(r.cost_usd, 30);
+  assert.equal(r.tokens_out, 1e6); // токены — только ведущая сессия, как раньше
+});
