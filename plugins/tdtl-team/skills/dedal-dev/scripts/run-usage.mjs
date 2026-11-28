@@ -139,7 +139,8 @@ export function priceOf(model, u) {
 /** Цена сессии по текстам расшифровок (ведущая + субагенты): usage — один раз на message.id во всех файлах,
  *  записи isSidechain считаются (это роли). Модель без цены — null. Нет ни одного ответа — null. */
 export function sessionCost(texts, since = null) {
-  const from = since ? Date.parse(since) : NaN;
+  const from = since === null ? NaN : Date.parse(since);
+  if (since !== null && Number.isNaN(from)) return null;                                // кривой --since — без цены
   const seen = new Map();
   let anon = 0;
   for (const text of texts) {
@@ -185,7 +186,7 @@ export function main(argv) {
   argv = [...argv];
   let since = null;
   const si = argv.indexOf("--since");
-  if (si >= 0) { since = argv[si + 1] ?? null; argv.splice(si, 2); }
+  if (si >= 0) { since = argv[si + 1] ?? ""; argv.splice(si, 2); }                    // без значения — без цены
   let file = argv[0];
   if (!file) { const here = latestJsonl(projectDir(process.cwd())), any = latestAnyJsonl(); file = mt(any) > mt(here) ? any : here; }
   let text;

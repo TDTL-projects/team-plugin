@@ -150,3 +150,9 @@ test("fast, многошаговый ответ, разбивка записи �
   assert.equal(priceOf("claude-opus-5-5", { ...usage(1, 1), iterations: [{}, {}] }), null);
   assert.equal(priceOf("claude-sonnet-5-5", { ...usage(0, 0, 0, 1e6), cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 0 } }), 2.5);
 });
+
+test("кривой или пустой --since — без цены, а не цена всей сессии", () => {
+  const a = rec({ type: "assistant", timestamp: "2026-11-28T09:00:00.000Z", message: { id: "m1", model: "claude-sonnet-5-5", usage: usage(0, 1e6) } });
+  assert.equal(sessionCost([a], "вчера"), null);
+  assert.equal(sessionCost([a], ""), null);
+});
