@@ -126,3 +126,27 @@ test("main: cost_usd вместе с субагентами из <сессия>/
   assert.equal(r.cost_usd, 30);
   assert.equal(r.tokens_out, 1e6); // токены — только ведущая сессия, как раньше
 });
+
+test("--since: два запуска в одной сессии — цена только своего запуска", () => {
+  const a = rec({ type: "assistant", timestamp: "2026-11-28T09:00:00.000Z", message: { id: "m1", model: "claude-sonnet-5-5", usage: usage(0, 1e6) } });
+  const b = rec({ type: "assistant", timestamp: "2026-11-28T12:00:00.000Z", message: { id: "m2", model: "claude-sonnet-5-5", usage: usage(0, 2e6) } });
+  const sub = rec({ type: "assistant", isSidechain: true, timestamp: "2026-11-28T08:00:00.000Z", message: { id: "s1", model: "claude-sonnet-5-5", usage: usage(0, 1e6) } });
+  assert.equal(sessionCost([a + "\n" + b, sub]), 40);
+  assert.equal(sessionCost([a + "\n" + b, sub], "2026-11-28T11:00:00Z"), 20);
+  assert.equal(sessionCost([a], "2026-11-28T11:00:00Z"), null);
+  const dir = mkdtempSync(join(tmpdir(), "ru-since-"));
+  const f = join(dir, "s.jsonl");
+  writeFileSync(f, a + "\n" + b + "\n");
+  const out = [];
+  const log = console.log;
+  console.log = (s) => out.push(String(s));
+  try { main(["--since", "2026-11-28T11:00:00Z", f]); } finally { console.log = log; }
+  assert.equal(JSON.parse(out[0]).cost_usd, 20);
+});
+
+test("fast, многошаговый ответ, разбивка записи в кэш с нулями", () => {
+  assert.equal(priceOf("claude-opus-5-5", { ...usage(1, 1), speed: "fast" }), null);
+  assert.equal(priceOf("claude-opus-5-5", { ...usage(1e6, 0), speed: "standard" }), 4);
+  assert.equal(priceOf("claude-opus-5-5", { ...usage(1, 1), iterations: [{}, {}] }), null);
+  assert.equal(priceOf("claude-sonnet-5-5", { ...usage(0, 0, 0, 1e6), cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 0 } }), 2.5);
+});

@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 // Навык dedal-dev (T-0776, учёт расхода T-0772): сумма токенов текущей сессии Claude Code для строки «сессия» в dev_run.
-//   node run-usage.mjs [путь к расшифровке .jsonl]
+//   node run-usage.mjs [--since <ISO начала запуска>] [путь к расшифровке .jsonl]
 // Без аргумента — самый свежий *.jsonl из папки текущего каталога и из всех папок ~/.claude/projects/ (T-0814) (имя папки — путь cwd,
 // где «/» и «.» заменены на «-»; корень настроек можно сменить переменной CLAUDE_CONFIG_DIR).
 // Печатает JSON {tokens_in, tokens_out, tokens_total, tool_calls, started_at, ended_at, model, cost_usd}.
-// cost_usd — цена всей сессии вместе с ролями (субагенты — файлы <сессия>/subagents/*.jsonl) по ценам API за 1 млн токенов
-// (PRICES ниже); встретилась модель без цены — cost_usd нет: строка останется в dev_run unpriced, не выдумываем.
+// cost_usd — оценка по ценам API (PRICES ниже) на момент вызова: ответы ведущей сессии и ролей (субагенты — файлы
+// <сессия>/subagents/*.jsonl) с отметкой времени не раньше --since — начала этого запуска (в одной сессии бывает несколько
+// запусков: без --since цена копилась бы за всю сессию и задваивалась). Ответы после вызова и роли, которые ещё идут, в неё
+// не попадают. Модель без цены, режим fast, многошаговый ответ (usage.iterations) — cost_usd нет: строка останется
+// в dev_run unpriced, не выдумываем.
 // Нет файла — печатает {} и код 0: честно, среда не отдала.
 //
 // ВНИМАНИЕ: формат расшифровки и полей message.usage в документации Claude Code не описан. Здесь — то, что видно в файлах
@@ -13,7 +16,7 @@
 //  - один ответ модели пишется несколькими записями type=assistant (по одной на блок content) с тем же message.id
 //    и той же usage — usage берём один раз на message.id (последнюю), иначе сумма раздувается в 2–7 раз;
 //  - tokens_in = input_tokens + cache_read_input_tokens + cache_creation_input_tokens; tokens_out = output_tokens;
-//  - записи субагентов (isSidechain) не считаем: их пишут строками ролей из ответа вызова субагента;
+//  - в токенах записи субагентов (isSidechain) не считаем — их пишут строками ролей; в cost_usd считаем;
 //  - вызовы инструментов — блоки content с type=tool_use; длительность — от первой до последней отметки timestamp.
 // Без сети, без внешних команд, файлы не пишет.
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
@@ -105,7 +108,8 @@ export function latestAnyJsonl(base = process.env.CLAUDE_CONFIG_DIR || join(home
 
 // Цены API за 1 млн токенов: [ввод, вывод, чтение кэша]; запись в кэш — 1,25× ввода (5 минут) и 2× (час).
 // Источник — справочник claude-api в Claude Code (таблица моделей и prompt-caching.md, кэш от 03.11.2026);
-// поменялись цены или модель — поправить здесь и в тесте. Haiku 5.5 дороже на запросах длиннее 100 тыс. токенов.
+// поменялись цены или модель — поправить здесь и в тесте. Haiku 5.5 дороже на запросах длиннее 100 тыс. токенов;
+// чтение кэша Haiku 5.5 (0,01 и 0,05) отдельно в справочнике не названо — допущение по общему «~0,1× ввода».
 export const PRICES = {
   "claude-opus-5-5": [4, 20, 0.2],
   "claude-sonnet-5-5": [2, 10, 0.1],
@@ -119,6 +123,8 @@ export function priceOf(model, u) {
   const id = String(model ?? "").replace(/\[.*\]$/, "");
   let p = PRICES[id];
   if (!p) return null;
+  if (u.speed && u.speed !== "standard") return null;                                   // fast — другая цена
+  if (Array.isArray(u.iterations) && u.iterations.length > 1) return null;              // шаги на стороне сервера
   const cc = u.cache_creation && typeof u.cache_creation === "object" ? u.cache_creation : null;
   let w5 = cc ? n(cc.ephemeral_5m_input_tokens) : n(u.cache_creation_input_tokens);
   const w1 = cc ? n(cc.ephemeral_1h_input_tokens) : 0;
@@ -132,7 +138,8 @@ export function priceOf(model, u) {
 
 /** Цена сессии по текстам расшифровок (ведущая + субагенты): usage — один раз на message.id во всех файлах,
  *  записи isSidechain считаются (это роли). Модель без цены — null. Нет ни одного ответа — null. */
-export function sessionCost(texts) {
+export function sessionCost(texts, since = null) {
+  const from = since ? Date.parse(since) : NaN;
   const seen = new Map();
   let anon = 0;
   for (const text of texts) {
@@ -143,6 +150,7 @@ export function sessionCost(texts) {
       if (!o || o.type !== "assistant" || !o.message || typeof o.message !== "object") continue;
       const m = o.message;
       if (!m.usage || typeof m.usage !== "object") continue;
+      if (!Number.isNaN(from) && !(typeof o.timestamp === "string" && Date.parse(o.timestamp) >= from)) continue;
       if (typeof m.model === "string" && m.model.startsWith("<")) continue; // служебные ответы без модели
       seen.set(m.id ? `id:${m.id}` : `anon:${anon++}`, { model: m.model, u: m.usage });
     }
@@ -174,13 +182,17 @@ export function subagentTexts(file) {
 export function main(argv) {
   // самый свежий из папки каталога и из всех папок: в папке рабочей копии может лежать старая расшифровка
   const mt = (p) => { try { return p ? statSync(p).mtimeMs : -1; } catch { return -1; } };
+  argv = [...argv];
+  let since = null;
+  const si = argv.indexOf("--since");
+  if (si >= 0) { since = argv[si + 1] ?? null; argv.splice(si, 2); }
   let file = argv[0];
   if (!file) { const here = latestJsonl(projectDir(process.cwd())), any = latestAnyJsonl(); file = mt(any) > mt(here) ? any : here; }
   let text;
   try { text = file ? readFileSync(file, "utf8") : null; } catch { text = null; }
   const out = text === null ? {} : summarize(text);
   if (text !== null && Object.keys(out).length) {
-    const cost = sessionCost([text, ...subagentTexts(file)]);
+    const cost = sessionCost([text, ...subagentTexts(file)], since);
     if (cost !== null) out.cost_usd = cost;
   }
   console.log(JSON.stringify(out));
