@@ -12,7 +12,8 @@ const green = () => ({ total_count: 3, check_runs: [run(1, LIGHT_CI, "completed"
 
 test("голова PR = проверенный и запушенный коммит, CI закончился зелёным — можно", () => {
   assert.equal(gate({ pr: pr(), checks: green(), sha: HEAD, local: HEAD }).ok, true);
-  assert.equal(gate({ pr: pr(), checks: green(), sha: HEAD.slice(0, 7) }).ok, true, "короткий sha");
+  assert.equal(gate({ pr: pr(), checks: green(), sha: HEAD.slice(0, 7), local: HEAD.slice(0, 7) }).ok, true, "короткий sha");
+  assert.equal(gate({ pr: pr(), checks: green(), sha: HEAD, local: "none" }).ok, true, "PR без своего worktree");
 });
 
 test("случай PR #204: CI на последнем коммите ещё идёт — нельзя, метку после конца CI", () => {
@@ -20,7 +21,7 @@ test("случай PR #204: CI на последнем коммите ещё и�
   const r = gate({ pr: pr(), checks, sha: HEAD, local: HEAD });
   assert.equal(r.ok, false);
   assert.match(r.reason, /CI ещё идёт/);
-  assert.equal(gate({ pr: pr(), checks: { check_runs: [run(1, LIGHT_CI, "queued", null)] }, sha: HEAD }).ok, false);
+  assert.equal(gate({ pr: pr(), checks: { check_runs: [run(1, LIGHT_CI, "queued", null)] }, sha: HEAD, local: HEAD }).ok, false);
 });
 
 test("в ветке новый коммит после проверки (голова PR ≠ проверенный) — нельзя", () => {
@@ -36,25 +37,45 @@ test("последний коммит не запушен (HEAD worktree ≠ г�
 });
 
 test("красные проверки, нет лёгкого CI, проверки не той головы — нельзя", () => {
-  assert.match(gate({ pr: pr(), checks: { check_runs: [run(1, LIGHT_CI, "completed", "failure")] }, sha: HEAD }).reason, /красные/);
-  assert.match(gate({ pr: pr(), checks: { check_runs: [run(2, "Изменения", "completed", "success")] }, sha: HEAD }).reason, /нет зелёного лёгкого CI/);
-  assert.match(gate({ pr: pr(), checks: { check_runs: [] }, sha: HEAD }).reason, /нет зелёного лёгкого CI/);
-  assert.match(gate({ pr: pr(), checks: { check_runs: [run(1, LIGHT_CI, "completed", "success", { head_sha: OLD })] }, sha: HEAD }).reason, /не для головы PR/);
+  assert.match(gate({ pr: pr(), checks: { check_runs: [run(1, LIGHT_CI, "completed", "failure")] }, sha: HEAD, local: HEAD }).reason, /красные/);
+  assert.match(gate({ pr: pr(), checks: { check_runs: [run(2, "Изменения", "completed", "success")] }, sha: HEAD, local: HEAD }).reason, /нет зелёного лёгкого CI/);
+  assert.match(gate({ pr: pr(), checks: { check_runs: [] }, sha: HEAD, local: HEAD }).reason, /нет зелёного лёгкого CI/);
+  assert.match(gate({ pr: pr(), checks: { check_runs: [run(1, LIGHT_CI, "completed", "success", { head_sha: OLD })] }, sha: HEAD, local: HEAD }).reason, /не для головы PR/);
 });
 
-test("перезапуск: в счёт последняя проверка по имени; автослияние и чужие приложения не в счёт", () => {
+test("перезапуск: в счёт последняя проверка по имени; само автослияние (точное имя, как в automerge.mjs) и чужие приложения не в счёт", () => {
   const checks = { check_runs: [run(1, LIGHT_CI, "completed", "failure"), run(5, LIGHT_CI, "completed", "success"),
-    run(6, "Автослияние", "in_progress", null), run(7, "Автослияние — новый коммит", "completed", "failure"),
+    run(6, "Автослияние", "in_progress", null),
     { id: 8, name: "Vercel", status: "in_progress", conclusion: null, head_sha: HEAD, app: { slug: "vercel" } }] };
-  assert.equal(gate({ pr: pr(), checks, sha: HEAD }).ok, true);
+  assert.equal(gate({ pr: pr(), checks, sha: HEAD, local: HEAD }).ok, true);
+  // другое имя на «Автослияние…» automerge.mjs считает обычной проверкой — и label-gate тоже
+  assert.equal(gate({ pr: pr(), checks: { check_runs: [...checks.check_runs, run(9, "Автослияние — новый коммит", "completed", "failure")] }, sha: HEAD, local: HEAD }).ok, false);
+});
+
+test("проверок больше, чем прочитано (одна страница) — нельзя", () => {
+  assert.match(gate({ pr: pr(), checks: { ...green(), total_count: 150 }, sha: HEAD, local: HEAD }).reason, /прочитай все страницы/);
+});
+
+test("ветка отстала: голова — merge main от GitHub поверх проверенного коммита — можно; иной коммит поверх — нельзя", () => {
+  const MERGE = "f00dbabe11112222333344445555666677778888";
+  const p = pr({ head: { sha: MERGE } });
+  const cr = { check_runs: green().check_runs.map((r) => ({ ...r, head_sha: MERGE })) };
+  const merge = { sha: MERGE, parents: [{ sha: HEAD }, { sha: OLD }], commit: { committer: { name: "GitHub" }, message: "Merge branch 'main' into claude/T-0853-goods" } };
+  assert.equal(gate({ pr: p, checks: cr, sha: HEAD, local: MERGE, headCommit: merge }).ok, true);
+  assert.equal(gate({ pr: p, checks: cr, sha: HEAD, local: MERGE }).ok, false, "без --head-commit — не проверенный");
+  assert.equal(gate({ pr: p, checks: cr, sha: HEAD, local: HEAD, headCommit: merge }).ok, false, "worktree не подтянут");
+  assert.equal(gate({ pr: p, checks: cr, sha: HEAD, local: MERGE, headCommit: { ...merge, commit: { ...merge.commit, committer: { name: "Someone" } } } }).ok, false, "не GitHub");
+  assert.equal(gate({ pr: p, checks: cr, sha: HEAD, local: MERGE, headCommit: { ...merge, parents: [{ sha: OLD }, { sha: HEAD }] } }).ok, false, "первый родитель не проверенный");
+  assert.equal(gate({ pr: p, checks: cr, sha: HEAD, local: MERGE, headCommit: { ...merge, parents: [{ sha: HEAD }] } }).ok, false, "один родитель — обычный коммит");
+  assert.equal(gate({ pr: p, checks: cr, sha: HEAD, local: MERGE, headCommit: { ...merge, sha: OLD } }).ok, false, "ответ не о голове");
 });
 
 test("PR закрыт, слит, черновик, нет ответа — нельзя", () => {
-  assert.equal(gate({ pr: pr({ state: "closed" }), checks: green(), sha: HEAD }).ok, false);
-  assert.equal(gate({ pr: pr({ merged: true }), checks: green(), sha: HEAD }).ok, false);
-  assert.equal(gate({ pr: pr({ draft: true }), checks: green(), sha: HEAD }).ok, false);
-  assert.equal(gate({ pr: {}, checks: green(), sha: HEAD }).ok, false);
-  assert.equal(gate({ pr: pr(), checks: {}, sha: HEAD }).ok, false);
+  assert.equal(gate({ pr: pr({ state: "closed" }), checks: green(), sha: HEAD, local: HEAD }).ok, false);
+  assert.equal(gate({ pr: pr({ merged: true }), checks: green(), sha: HEAD, local: HEAD }).ok, false);
+  assert.equal(gate({ pr: pr({ draft: true }), checks: green(), sha: HEAD, local: HEAD }).ok, false);
+  assert.equal(gate({ pr: {}, checks: green(), sha: HEAD, local: HEAD }).ok, false);
+  assert.equal(gate({ pr: pr(), checks: {}, sha: HEAD, local: HEAD }).ok, false);
 });
 
 test("main: коды 0, 1, 2; файлы только читает", () => {
@@ -62,7 +83,8 @@ test("main: коды 0, 1, 2; файлы только читает", () => {
   const read = (p) => { if (!(p in files)) throw new Error(`нет ${p}`); return files[p]; };
   const quiet = (fn) => { const l = console.log, e = console.error; console.log = () => {}; console.error = () => {}; try { return fn(); } finally { console.log = l; console.error = e; } };
   assert.equal(quiet(() => main(["--sha", HEAD, "--local", HEAD, "--pr", "pr.json", "--checks", "ok.json"], read)), 0);
-  assert.equal(quiet(() => main(["--sha", HEAD, "--pr", "pr.json", "--checks", "going.json"], read)), 1);
-  assert.equal(quiet(() => main(["--sha", HEAD, "--pr", "pr.json", "--checks", "missing.json"], read)), 1);
+  assert.equal(quiet(() => main(["--sha", HEAD, "--local", "none", "--pr", "pr.json", "--checks", "going.json"], read)), 1);
+  assert.equal(quiet(() => main(["--sha", HEAD, "--local", "none", "--pr", "pr.json", "--checks", "missing.json"], read)), 1);
   assert.equal(quiet(() => main(["--pr", "pr.json"], read)), 2);
+  assert.equal(quiet(() => main(["--sha", HEAD, "--pr", "pr.json", "--checks", "ok.json"], read)), 2, "--local обязателен");
 });
