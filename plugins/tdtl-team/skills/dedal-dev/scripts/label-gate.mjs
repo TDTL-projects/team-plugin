@@ -77,7 +77,7 @@ function arg(argv, name) {
 export function main(argv, read = (p) => readFileSync(p, "utf8")) {
   const sha = arg(argv, "--sha"), prPath = arg(argv, "--pr"), checksPath = arg(argv, "--checks"), local = arg(argv, "--local"), headPath = arg(argv, "--head-commit");
   const mergeTree = arg(argv, "--merge-tree");
-  if (!sha || !prPath || !checksPath || !local || (headPath && !mergeTree)) {
+  if (!sha || !prPath || !checksPath || !local) {
     console.error("как вызвать: node label-gate.mjs --sha <проверенный коммит> --local <HEAD worktree | none> --pr pr.json --checks checks.json [--head-commit head.json --merge-tree <дерево git merge-tree>]");
     return 2;
   }
@@ -85,6 +85,11 @@ export function main(argv, read = (p) => readFileSync(p, "utf8")) {
   try { pr = JSON.parse(read(prPath)); checks = JSON.parse(read(checksPath)); if (headPath) headCommit = JSON.parse(read(headPath)); } catch (e) {
     console.log(`нельзя: не прочитал ответ GitHub (${e.message}) — перечитай PR и проверки`);
     return 1;
+  }
+  // путь update-branch (голова ≠ проверенный) без дерева автоматического слияния закрыт: ошибка вызова; голова = проверенный - дерево не нужно
+  if (headCommit && !mergeTree && pr?.head?.sha && !sameSha(pr.head.sha, sha)) {
+    console.error("как вызвать: голова PR — не проверенный коммит, нужен --merge-tree <дерево git merge-tree --write-tree <проверенный> <base.sha>>");
+    return 2;
   }
   const r = gate({ pr, checks, sha, local, headCommit, mergeTree });
   console.log(r.ok ? r.reason : `нельзя: ${r.reason}`);
