@@ -196,17 +196,17 @@ export function roleRows(file, since) {
  *  (тип роли не узнать) и нечитаемые файлы: их число уходит в roles_error, и коннектор оставит комментарий в задаче, а не тишину. */
 export function roleScan(file, since) {
   const from = Date.parse(since ?? "");
-  if (!file || Number.isNaN(from)) return { rows: [], missing: 0, error: null };
+  if (!file || Number.isNaN(from)) return { rows: [], missing: 0, unreadable: 0, error: null };
   const dir = join(file.replace(/\.jsonl$/, ""), "subagents");
-  if (!existsSync(dir)) return { rows: [], missing: 0, error: null };
+  if (!existsSync(dir)) return { rows: [], missing: 0, unreadable: 0, error: null };
   let names;
-  try { names = readdirSync(dir); } catch { return { rows: [], missing: 0, error: "папка расшифровок ролей не читается" }; }
+  try { names = readdirSync(dir); } catch { return { rows: [], missing: 0, unreadable: 0, error: "папка расшифровок ролей не читается" }; }
   const rows = [];
-  let missing = 0;
+  let missing = 0, unreadable = 0;   // ревью PR #58: нечитаемый файл - не «без типа роли», отдельный счёт
   for (const name of names) {
     if (!name.endsWith(".jsonl")) continue;
     let meta = null, text;
-    try { text = readFileSync(join(dir, name), "utf8"); } catch { missing++; continue; }
+    try { text = readFileSync(join(dir, name), "utf8"); } catch { unreadable++; continue; }
     const u = summarize(text, { sidechain: true });
     if (!u.started_at || Date.parse(u.started_at) < from) continue;
     try { meta = JSON.parse(readFileSync(join(dir, name.replace(/\.jsonl$/, ".meta.json")), "utf8")); } catch { missing++; continue; }
@@ -216,7 +216,7 @@ export function roleScan(file, since) {
       tool_calls: u.tool_calls, started_at: u.started_at, ended_at: u.ended_at });
   }
   rows.sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at));
-  return { rows, missing, error: null };
+  return { rows, missing, unreadable, error: null };
 }
 
 export function main(argv) {
@@ -243,7 +243,8 @@ export function main(argv) {
     if (since !== null && !Number.isNaN(Date.parse(since))) {
       const r = roleScan(file, since);
       out.roles = r.rows;
-      const err = [r.error, r.missing ? `расшифровок ролей без типа роли: ${r.missing}` : null].filter(Boolean).join("; ");
+      const err = [r.error, r.missing ? `расшифровок ролей без типа роли: ${r.missing}` : null,
+        r.unreadable ? `расшифровок ролей не читаются: ${r.unreadable}` : null].filter(Boolean).join("; ");
       if (err) out.roles_error = err;
     }
   }
