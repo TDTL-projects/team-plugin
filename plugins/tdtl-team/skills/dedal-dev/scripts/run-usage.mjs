@@ -223,6 +223,7 @@ export function main(argv) {
   if (si >= 0) { since = argv[si + 1] ?? ""; argv.splice(si, 2); }                    // без значения — без цены
   let file = argv[0];
   if (!file) { const here = latestJsonl(projectDir(process.cwd())), any = latestAnyJsonl(); file = mt(any) > mt(here) ? any : here; }
+  if (roles && (since === null || Number.isNaN(Date.parse(since)))) { console.error("как вызвать: node run-usage.mjs --roles --since <ISO начала запуска> [путь]"); return 2; }
   if (roles) { console.log(JSON.stringify(file && existsSync(file) ? roleRows(file, since) : [])); return 0; }
   let text;
   try { text = file ? readFileSync(file, "utf8") : null; } catch { text = null; }

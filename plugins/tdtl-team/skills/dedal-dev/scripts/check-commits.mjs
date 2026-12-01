@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const SIGN = /^Co-Authored-By:\s*Claude\s+\S.*<[^>]+>\s*$/im;
+const SIGN = /^Co-Authored-By:\s*Claude\s+(Opus|Sonnet|Haiku|Fable)\s+\d[^<]*<[^>]+>\s*$/im;   // модель по имени и номеру, не заглушка «<модель>» и не «Claude Code»
 
 /** Коммиты без подписи модели: вход — вывод git log с форматом %H%x00%B%x1e. */
 export function unsigned(log) {
