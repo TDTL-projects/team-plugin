@@ -189,26 +189,34 @@ export const ROLE_OF = Object.fromEntries(Object.entries({ "spec-tests": "тес
  *  agent-<id>.meta.json), начатый не раньше since. Модель — та, на которой роль отвечала (из ответов), а не та, что просили.
  *  Строки — по времени начала. Нет папки — []. */
 export function roleRows(file, since) {
+  return roleScan(file, since).rows;
+}
+
+/** T-0871 (доделка 01.12): строки ролей и что не прочиталось. missing — расшифровки субагентов этого запуска без читаемого meta
+ *  (тип роли не узнать) и нечитаемые файлы: их число уходит в roles_error, и коннектор оставит комментарий в задаче, а не тишину. */
+export function roleScan(file, since) {
   const from = Date.parse(since ?? "");
-  if (!file || Number.isNaN(from)) return [];
+  if (!file || Number.isNaN(from)) return { rows: [], missing: 0, unreadable: 0, error: null };
   const dir = join(file.replace(/\.jsonl$/, ""), "subagents");
-  if (!existsSync(dir)) return [];
+  if (!existsSync(dir)) return { rows: [], missing: 0, unreadable: 0, error: null };
   let names;
-  try { names = readdirSync(dir); } catch { return []; }
+  try { names = readdirSync(dir); } catch { return { rows: [], missing: 0, unreadable: 0, error: "папка расшифровок ролей не читается" }; }
   const rows = [];
+  let missing = 0, unreadable = 0;   // ревью PR #58: нечитаемый файл - не «без типа роли», отдельный счёт
   for (const name of names) {
     if (!name.endsWith(".jsonl")) continue;
-    let meta, text;
-    try { meta = JSON.parse(readFileSync(join(dir, name.replace(/\.jsonl$/, ".meta.json")), "utf8")); } catch { continue; }
-    const role = ROLE_OF[meta?.agentType];
-    if (!role) continue;
-    try { text = readFileSync(join(dir, name), "utf8"); } catch { continue; }
+    let meta = null, text;
+    try { text = readFileSync(join(dir, name), "utf8"); } catch { unreadable++; continue; }
     const u = summarize(text, { sidechain: true });
     if (!u.started_at || Date.parse(u.started_at) < from) continue;
+    try { meta = JSON.parse(readFileSync(join(dir, name.replace(/\.jsonl$/, ".meta.json")), "utf8")); } catch { missing++; continue; }
+    const role = ROLE_OF[meta?.agentType];
+    if (!role) continue;
     rows.push({ role, agent: meta.agentType, model: u.model, tokens_in: u.tokens_in, tokens_out: u.tokens_out, tokens_total: u.tokens_total,
       tool_calls: u.tool_calls, started_at: u.started_at, ended_at: u.ended_at });
   }
-  return rows.sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at));
+  rows.sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at));
+  return { rows, missing, unreadable, error: null };
 }
 
 export function main(argv) {
@@ -231,6 +239,14 @@ export function main(argv) {
   if (text !== null && Object.keys(out).length) {
     const cost = sessionCost([text, ...subagentTexts(file)], since);
     if (cost !== null) out.cost_usd = cost;
+    // T-0871: с --since — строки ролей этого запуска тем же выводом (строка «сессия» уходит в dev_run одним вызовом)
+    if (since !== null && !Number.isNaN(Date.parse(since))) {
+      const r = roleScan(file, since);
+      out.roles = r.rows;
+      const err = [r.error, r.missing ? `расшифровок ролей без типа роли: ${r.missing}` : null,
+        r.unreadable ? `расшифровок ролей не читаются: ${r.unreadable}` : null].filter(Boolean).join("; ");
+      if (err) out.roles_error = err;
+    }
   }
   console.log(JSON.stringify(out));
   return 0;
