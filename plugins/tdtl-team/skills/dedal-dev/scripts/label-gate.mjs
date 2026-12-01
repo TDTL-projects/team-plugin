@@ -22,11 +22,13 @@ const sameSha = (a, b) => {
 };
 
 // Merge-коммит, который делает GitHub на update-branch: два родителя, первый — прежняя голова ветки (проверенный коммит),
-// коммитер GitHub (web-flow), сообщение «Merge branch '<база>' into <ветка>».
-export function githubUpdateMerge(commit, reviewed) {
+// второй — голова базы PR (T-0871: так update-branch отличается от правки конфликта на сайте GitHub — у той второй родитель другой
+// или в коммите свои правки), коммитер GitHub (web-flow), сообщение «Merge branch '<база>' into <ветка>».
+// base — base.sha из ответа о PR; в ответе GitHub оно есть всегда (без него — сверки второго родителя нет, как до T-0871).
+export function githubUpdateMerge(commit, reviewed, base) {
   const parents = commit?.parents ?? [];
-  return parents.length === 2 && sameSha(parents[0]?.sha, reviewed) && commit?.commit?.committer?.name === "GitHub"
-    && /^Merge branch '[^']+' into /.test(commit?.commit?.message ?? "");
+  return parents.length === 2 && sameSha(parents[0]?.sha, reviewed) && (!base || sameSha(parents[1]?.sha, base))
+    && commit?.commit?.committer?.name === "GitHub" && /^Merge branch '[^']+' into /.test(commit?.commit?.message ?? "");
 }
 
 /**
@@ -40,7 +42,7 @@ export function gate({ pr, checks, sha, local, headCommit }) {
   if (pr.state !== "open") return no("PR закрыт");
   if (pr.draft) return no("PR — черновик");
   const head = pr.head.sha;
-  const updated = !sameSha(head, sha) && headCommit && sameSha(headCommit.sha, head) && githubUpdateMerge(headCommit, sha);
+  const updated = !sameSha(head, sha) && headCommit && sameSha(headCommit.sha, head) && githubUpdateMerge(headCommit, sha, pr.base?.sha);
   if (!sameSha(head, sha) && !updated) return no(`голова PR ${head.slice(0, 7)} — не проверенный коммит ${String(sha).slice(0, 7)}: в ветке новый коммит, проверь его заново`);
   if (local !== "none" && !sameSha(head, local)) return no(`последний коммит ${String(local).slice(0, 7)} не запушен или worktree не подтянут (голова PR ${head.slice(0, 7)})`);
   const runs = Array.isArray(checks) ? checks : checks?.check_runs;

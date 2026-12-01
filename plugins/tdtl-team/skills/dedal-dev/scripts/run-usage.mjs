@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Навык dedal-dev (T-0776, учёт расхода T-0772): сумма токенов текущей сессии Claude Code для строки «сессия» в dev_run.
 //   node run-usage.mjs [--since <ISO начала запуска>] [путь к расшифровке .jsonl]
+//   node run-usage.mjs --roles --since <ISO начала запуска> [путь]   — строки ролей для dev_run (T-0871), JSON-массив
 // Без аргумента — самый свежий *.jsonl из папки текущего каталога и из всех папок ~/.claude/projects/ (T-0814) (имя папки — путь cwd,
 // где «/» и «.» заменены на «-»; корень настроек можно сменить переменной CLAUDE_CONFIG_DIR).
 // Печатает JSON {tokens_in, tokens_out, tokens_total, tool_calls, started_at, ended_at, model, cost_usd}.
@@ -48,8 +49,8 @@ export function latestJsonl(dir) {
 
 const n = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
-/** Сумма по строкам расшифровки. Пустой результат — {}. */
-export function summarize(text) {
+/** Сумма по строкам расшифровки. Пустой результат — {}. sidechain: true — считать и записи субагента (файл роли). */
+export function summarize(text, { sidechain = false } = {}) {
   const usage = new Map(); // message.id → {usage, model}
   let anon = 0;
   const tools = new Set();
@@ -60,7 +61,7 @@ export function summarize(text) {
     let o;
     try { o = JSON.parse(line); } catch { continue; }
     if (!o || typeof o !== "object") continue;
-    if (o.isSidechain === true) continue;
+    if (o.isSidechain === true && !sidechain) continue;
     if (typeof o.timestamp === "string" && !Number.isNaN(Date.parse(o.timestamp))) {
       if (!first || Date.parse(o.timestamp) < Date.parse(first)) first = o.timestamp;
       if (!last || Date.parse(o.timestamp) > Date.parse(last)) last = o.timestamp;
@@ -180,15 +181,49 @@ export function subagentTexts(file) {
   return out;
 }
 
+// T-0871: агент → роль dev_run (имя с плагином и без). Другие агенты (Explore и т.п.) — не роль, строки нет.
+export const ROLE_OF = Object.fromEntries(Object.entries({ "spec-tests": "тесты", "dev-executor": "исполнитель", reviewer: "ревьюер",
+  "dev-checker": "проверяющий", "dev-tester": "тестировщик" }).flatMap(([a, r]) => [[a, r], [`tdtl-team:${a}`, r]]));
+
+/** T-0871: строки ролей этого запуска — по одной на вызов роли (файл <сессия>/subagents/agent-<id>.jsonl, тип — agentType из
+ *  agent-<id>.meta.json), начатый не раньше since. Модель — та, на которой роль отвечала (из ответов), а не та, что просили.
+ *  Строки — по времени начала. Нет папки — []. */
+export function roleRows(file, since) {
+  const from = Date.parse(since ?? "");
+  if (!file || Number.isNaN(from)) return [];
+  const dir = join(file.replace(/\.jsonl$/, ""), "subagents");
+  if (!existsSync(dir)) return [];
+  let names;
+  try { names = readdirSync(dir); } catch { return []; }
+  const rows = [];
+  for (const name of names) {
+    if (!name.endsWith(".jsonl")) continue;
+    let meta, text;
+    try { meta = JSON.parse(readFileSync(join(dir, name.replace(/\.jsonl$/, ".meta.json")), "utf8")); } catch { continue; }
+    const role = ROLE_OF[meta?.agentType];
+    if (!role) continue;
+    try { text = readFileSync(join(dir, name), "utf8"); } catch { continue; }
+    const u = summarize(text, { sidechain: true });
+    if (!u.started_at || Date.parse(u.started_at) < from) continue;
+    rows.push({ role, agent: meta.agentType, model: u.model, tokens_in: u.tokens_in, tokens_out: u.tokens_out, tokens_total: u.tokens_total,
+      tool_calls: u.tool_calls, started_at: u.started_at, ended_at: u.ended_at });
+  }
+  return rows.sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at));
+}
+
 export function main(argv) {
   // самый свежий из папки каталога и из всех папок: в папке рабочей копии может лежать старая расшифровка
   const mt = (p) => { try { return p ? statSync(p).mtimeMs : -1; } catch { return -1; } };
   argv = [...argv];
   let since = null;
+  const ri = argv.indexOf("--roles");
+  const roles = ri >= 0;
+  if (roles) argv.splice(ri, 1);
   const si = argv.indexOf("--since");
   if (si >= 0) { since = argv[si + 1] ?? ""; argv.splice(si, 2); }                    // без значения — без цены
   let file = argv[0];
   if (!file) { const here = latestJsonl(projectDir(process.cwd())), any = latestAnyJsonl(); file = mt(any) > mt(here) ? any : here; }
+  if (roles) { console.log(JSON.stringify(file && existsSync(file) ? roleRows(file, since) : [])); return 0; }
   let text;
   try { text = file ? readFileSync(file, "utf8") : null; } catch { text = null; }
   const out = text === null ? {} : summarize(text);
