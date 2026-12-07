@@ -24,8 +24,10 @@ test("D-0136 п.1: полный прогон — только на чекпои�
   assert.match(s, /в конце этапа/);
   assert.match(s, /красные куски и задетые починкой/);
   assert.match(s, /«три зелёных подряд» не нужно/);
-  assert.match(s, /свои экраны у исполнителя/);
-  assert.match(s, /строка «У себя»/);
+  assert.match(s, /свои экраны — `merge\.md`/, "свои экраны до метки — в merge.md (одно место)");
+  const m = section(read("merge.md"), "Слияние — меткой (tradelab-app, T-0769)");
+  assert.match(m, /свои экраны у исполнителя/);
+  assert.match(m, /строка «У себя»/);
   assert.match(s, /-f "ref=\$B"/);
   assert.doesNotMatch(all(), /## Экраны и база до слияния/);
   assert.doesNotMatch(all(), /до метки (зелёный )?полный прогон на ветке PR/);
