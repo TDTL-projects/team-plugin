@@ -35,12 +35,24 @@ test("D-0136 п.1: полный прогон — только на чекпои�
   // остатки D-0132: «прогон на ветке PR» — только в 4д (разбор старых записей)
   const readme = readFileSync(join(here, "..", "..", "..", "..", "..", "README.md"), "utf8");
   const rest = (all() + readme).split("\n").filter((l) => !/^4д\./.test(l)).join("\n");
-  assert.doesNotMatch(rest, /прогон\S* (на )?ветк[еи] PR(?! нет| задачи (его )?нет| задачи \(режим)/);
+  assert.doesNotMatch(rest, /прогон\S* \(?(на )?ветк[еиа] PR(?! нет| задачи (его )?нет| задачи \(режим)/);
 });
 
 test("D-0136 п.3: PR на цепочку — только когда сторожа репозитория знают строку «Задачи:»", () => {
   assert.match(read("wave.md"), /\*\*Только когда готовы обе опоры\*\*/);
-  assert.match(read("wave.md"), /нет — PR на задачу, как раньше/);
+  assert.match(read("wave.md"), /хоть одного нет — PR на задачу, как раньше/);
+  // обе опоры проверяются: трекер (CLAUDE.md tl-pm-demo) и сторожа репозитория волны
+  assert.match(read("wave.md"), /в `CLAUDE\.md` tl-pm-demo \(строка github-webhook\)[^\n]*\*\*и\*\* в `CLAUDE\.md` репозитория волны/);
+});
+
+test("D-0136: служебные PR волны (workflows, уроки) — без номера узла в названии", () => {
+  assert.doesNotMatch(read("wave.md"), /«T-<узел> Волна N: (workflows|уроки)»/);
+  assert.match(read("wave.md"), /«T-<служебная> Волна N: workflows»/);
+  assert.match(read("wave.md"), /«T-<служебная> Волна N: уроки»/);
+});
+
+test("D-0136 п.1: повтор после красного — красные и задетые починкой (wave.md = SKILL.md)", () => {
+  assert.doesNotMatch(read("wave.md"), /повтор (\*\*)?только красных кусков/);
 });
 
 test("D-0136 п.2: Голем — только в конце волны и перед приёмкой блока", () => {
