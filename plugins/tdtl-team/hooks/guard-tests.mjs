@@ -1,7 +1,7 @@
 // Хук PreToolUse (T-1140 п.14): не даёт править готовый замок тестов и добавлять .skip/.only в тесты.
 // Читает JSON со stdin. Только чтение git (rev-parse, cat-file); сеть и запись файлов не используются.
 import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, readFileSync } from "node:fs";
 import { resolve, dirname, relative, join, basename } from "node:path";
 
 function git(cwd, args) {
@@ -45,9 +45,9 @@ try {
         const rel = relative(root, join(real, rest)).split("\\").join("/");
         if (!rel.startsWith("..") && git(root, ["cat-file", "-e", `HEAD:${rel}`]).status === 0) {
           deny(
-            `Нельзя править замок тестов ${rel}: он уже закоммитирован, тесты под замком не меняют. ` +
+            `Нельзя править замок тестов ${rel}: он уже закоммичен, тесты под замком не меняют. ` +
               `Что делать: тест неверен или задача невыполнима - остановитесь по навыку и задайте вопрос; ` +
-              `правка проверок идёт через проверяющего (новый замок tests-N.lock пишет Дедал).`
+              `правка проверок идёт через проверяющего (новый замок tests-N.lock — по правилам линии).`
           );
         }
       }
@@ -64,13 +64,20 @@ try {
     /(^|\/)(e2e|tests)\//.test(posix);
   if (isCode && isTest) {
     const pairs = [];
-    if (tool === "Write") pairs.push(["", input.content]);
-    else if (tool === "Edit") pairs.push([input.old_string, input.new_string]);
+    if (tool === "Write") {
+      let before = "";
+      try { before = existsSync(file) ? readFileSync(file, "utf8") : ""; } catch { before = ""; }
+      pairs.push([before, input.content]);
+    } else if (tool === "Edit") pairs.push([input.old_string, input.new_string]);
     else if (Array.isArray(input.edits)) for (const e of input.edits) pairs.push([e?.old_string, e?.new_string]);
-    const re = /\.(skip|only)\s*\(/g;
-    const count = (s) => (typeof s === "string" ? (s.match(re) || []).length : 0);
-    for (const [o, n] of pairs) {
-      if (count(n) > count(o)) {
+    // Вызов в начале строки (не строка-пример): .only( — всегда; .skip( — без условия:
+    // первым аргументом строка с названием или пусто. test.skip(условие, причина) — можно (стоп-список tradelab-app, T-0604).
+    const only = /^\s*(?:[\w$]+\.)+only\s*\(/gm;
+    const skip = /^\s*(?:[\w$]+\.)+skip\s*\(\s*(?:['"`)]|(?![\s\S]))/gm;
+    const n = (s, re) => (typeof s === "string" ? (s.match(re) || []).length : 0);
+    const grew = (o, x) => n(x, only) > n(o, only) || n(x, skip) > n(o, skip);
+    for (const [o, x] of pairs) {
+      if (grew(o, x)) {
         deny(
           `Нельзя добавлять .skip или .only в тест ${name}: так тест отключается или сужается, и проверка слабеет. ` +
             `Что делать: если тест мешает - остановитесь по навыку и задайте вопрос; ` +

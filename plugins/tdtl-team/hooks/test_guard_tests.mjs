@@ -51,3 +51,34 @@ test("T-1140 п.14: обычные правки, не тесты и вне git �
   assert.equal(run("Read", { file_path: join(repo, "specs/T-0001/tests.lock") }).status, 0);
   assert.equal(spawnSync("node", [hook], { input: "не json", encoding: "utf8" }).status, 0, "сломанный ввод — не мешаем");
 });
+
+test("T-1140 п.14: условный пропуск Playwright (test.skip(условие, причина)) — можно, это разрешено стоп-списком tradelab-app", () => {
+  for (const s of [
+    `test.skip(info.project.name !== "desktop", "только десктоп");`,
+    `  test.skip(({ browserName }) => browserName !== "chromium", "только chromium");`,
+    `test.skip(!process.env.STAND, 'нет стенда')`,
+  ]) {
+    assert.equal(run("Edit", { file_path: join(repo, "e2e/a.spec.ts"), old_string: "test('a'", new_string: s + "\ntest('a'" }).status, 0, s);
+  }
+  assert.ok(denied(run("Edit", { file_path: join(repo, "e2e/a.spec.ts"), old_string: "x", new_string: "  test.skip();" })), "test.skip() без условия — нельзя");
+});
+
+test("T-1140 п.14: .only( / .skip( внутри строки-примера — не вызов, можно", () => {
+  assert.equal(run("Edit", { file_path: join(repo, "e2e/a.spec.ts"), old_string: "x", new_string: `  const diff = "+  it.only('x', () => {})";` }).status, 0);
+  assert.equal(run("Edit", { file_path: join(repo, "e2e/a.spec.ts"), old_string: "x", new_string: `  expect(out).toMatch(/test\\.skip\\('/);` }).status, 0);
+});
+
+test("T-1140 п.14: Write поверх файла, где .skip уже был, — сравнивается со старым текстом на диске", () => {
+  writeFileSync(join(repo, "e2e/c.spec.ts"), "test.skip('old', () => {});\n");
+  assert.equal(run("Write", { file_path: join(repo, "e2e/c.spec.ts"), content: "test.skip('old', () => {});\ntest('new', () => {});\n" }).status, 0);
+  assert.ok(denied(run("Write", { file_path: join(repo, "e2e/c.spec.ts"), content: "test.skip('old', () => {});\ntest.skip('new', () => {});\n" })));
+});
+
+test("T-1140 п.14: замена .skip на .only — нельзя (считаются порознь)", () => {
+  assert.ok(denied(run("Edit", { file_path: join(repo, "e2e/a.spec.ts"), old_string: "test.skip('a'", new_string: "test.only('a'" })));
+});
+
+test("T-1140 п.14: условный пропуск в несколько строк — можно, название на следующей строке — нельзя", () => {
+  assert.equal(run("Edit", { file_path: join(repo, "e2e/a.spec.ts"), old_string: "x", new_string: "    test.skip(\n      info.project.name !== \"desktop\",\n      \"только десктоп\",\n    );" }).status, 0);
+  assert.ok(denied(run("Edit", { file_path: join(repo, "e2e/a.spec.ts"), old_string: "x", new_string: "  test.skip(\n    \"новый\", () => {});" })));
+});
