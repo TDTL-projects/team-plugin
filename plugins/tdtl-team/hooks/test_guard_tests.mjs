@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, writeFileSync, mkdirSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -138,4 +138,11 @@ test("T-1140: worktree (.git — файл, commondir) — как основно�
     assert.equal(run("Write", lockInput(wt), wt).status, code, url);
     assert.equal(run("Write", onlyInput(wt), wt).status, code, url);
   }
+});
+
+test("T-1140: правка через симлинк снаружи в tradelab-app — хук действует, как напрямую", () => {
+  const r = fake("https://github.com/TDTL-projects/tradelab-app");
+  const out = mkdtempSync(join(tmpdir(), "guard-ln-"));
+  symlinkSync(join(r, "specs"), join(out, "lnk"));
+  assert.ok(denied(run("Write", { file_path: join(out, "lnk/T-0001/tests.lock"), content: "" }, out)));
 });
