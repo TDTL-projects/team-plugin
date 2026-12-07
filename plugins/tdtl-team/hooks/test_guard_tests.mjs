@@ -143,6 +143,8 @@ test("T-1140: worktree (.git — файл, commondir) — как основно�
 test("T-1140: правка через симлинк снаружи в tradelab-app — хук действует, как напрямую", () => {
   const r = fake("https://github.com/TDTL-projects/tradelab-app");
   const out = mkdtempSync(join(tmpdir(), "guard-ln-"));
-  symlinkSync(join(r, "specs"), join(out, "lnk"));
-  assert.ok(denied(run("Write", { file_path: join(out, "lnk/T-0001/tests.lock"), content: "" }, out)));
+  symlinkSync(r, join(out, "lnk"));
+  assert.ok(denied(run("Write", { file_path: join(out, "lnk/specs/T-0001/tests.lock"), content: "" }, out)));
+  symlinkSync(join(r, "e2e"), join(out, "e2e-lnk"));
+  assert.ok(denied(run("Write", { file_path: join(out, "e2e-lnk/a.spec.ts"), content: "it.only('x', () => {})" }, out)));
 });
