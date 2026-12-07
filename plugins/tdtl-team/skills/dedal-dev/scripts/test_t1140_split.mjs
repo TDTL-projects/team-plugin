@@ -109,19 +109,21 @@ test("рабочий запуск волны читает не больше 73 7
   assert.ok(n <= 73770, `${n} байт`);
 });
 
-test("разделы ядра остались в ядре дословно; исключения (не больше 15) — дословно в файле по случаю", () => {
-  assert.ok(EXCEPTIONS.length <= 15);
-  for (const t of CORE_SECTIONS) {
-    for (const l of sectionLines(before, t)) {
-      if (isException(l)) continue;
-      assert.ok(core.includes(l), `строка раздела «${t}» ушла из ядра: ${l.slice(0, 80)}…`);
-    }
-  }
-  for (const e of EXCEPTIONS) {
-    const l = oldLines.find((x) => x.startsWith(e));
-    assert.ok(l, `исключение не из прежнего SKILL.md: ${e}`);
-    assert.ok(!core.includes(l), `исключение всё ещё в ядре: ${e}`);
-    assert.ok(caseFiles.some((f) => text[f].includes(l)), `исключение не лежит в файле по случаю: ${e}`);
+// Разделы ядра и их предписания остаются в ядре; дословность снята — Ерлан велел убрать историю (T-1140, 07.12).
+const CORE_ANCHORS = {
+  "Линия": ["tradelab-app", "tl-pm-demo", "P-08", "Репозиторий: DocsSystem", "не берёшь никогда", "автослияние", "Слить не дали"],
+  "Ключи": ["whoami", "«Дедал»", "«Астерион»", "Нет «Дедал» — ничего не пишешь"],
+  "Режим — по риску": ["быстрый", "задача", "волна", "fast.md", "task.md", "wave.md"],
+  "Конец запуска": ["Дедал: запуск закончен — ", "Дедал: запуск закончен — остановка: <причина>", "«Ожидание»", "полный прогон <ветка>",
+    "готово к разработке", "ни одной записи без вида", "тем же `waiting`", "`answer`", "строка расхода"],
+  "Чего не делаешь": ["Вердикты за проверяющего", "`main` без PR", "слияние красного", "«да» Ерлана"],
+};
+test("разделы ядра на месте в ядре, их предписания (якоря) — в своём разделе", () => {
+  assert.deepEqual(Object.keys(CORE_ANCHORS), CORE_SECTIONS);
+  for (const [t, anchors] of Object.entries(CORE_ANCHORS)) {
+    const body = sectionLines(core, t).join("\n");
+    assert.ok(body.length > 0, `раздела «${t}» нет в ядре`);
+    for (const a of anchors) assert.ok(body.includes(a), `в разделе «${t}» ядра нет «${a}»`);
   }
 });
 
