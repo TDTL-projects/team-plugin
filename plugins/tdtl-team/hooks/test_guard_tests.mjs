@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const hook = join(dirname(fileURLToPath(import.meta.url)), "guard-tests.mjs");
 const repo = mkdtempSync(join(tmpdir(), "guard-"));
 const git = (...a) => execFileSync("git", ["-C", repo, ...a], { stdio: "pipe" });
-git("init", "-q"); git("config", "user.email", "t@example.kz"); git("config", "user.name", "t");
+git("init", "-q"); git("remote", "add", "origin", "https://github.com/TDTL-projects/tradelab-app"); git("config", "user.email", "t@example.kz"); git("config", "user.name", "t");
 mkdirSync(join(repo, "specs/T-0001"), { recursive: true });
 writeFileSync(join(repo, "specs/T-0001/tests.lock"), "e2e/a.spec.ts\n");
 mkdirSync(join(repo, "e2e")); writeFileSync(join(repo, "e2e/a.spec.ts"), "test('a', () => {});\n");
@@ -81,4 +81,61 @@ test("T-1140 п.14: замена .skip на .only — нельзя (считаю
 test("T-1140 п.14: условный пропуск в несколько строк — можно, название на следующей строке — нельзя", () => {
   assert.equal(run("Edit", { file_path: join(repo, "e2e/a.spec.ts"), old_string: "x", new_string: "    test.skip(\n      info.project.name !== \"desktop\",\n      \"только десктоп\",\n    );" }).status, 0);
   assert.ok(denied(run("Edit", { file_path: join(repo, "e2e/a.spec.ts"), old_string: "x", new_string: "  test.skip(\n    \"новый\", () => {});" })));
+});
+
+// --- T-1140: хук действует только в tradelab-app и tl-pm-demo (владелец TDTL-projects) ---
+const lockInput = (r) => ({ file_path: join(r, "specs/T-0001/tests.lock"), content: "" });
+const onlyInput = (r) => ({ file_path: join(r, "e2e/a.spec.ts"), content: "it.only('x', () => {})" });
+// Поддельный репозиторий: .git/config с одним remote, замок «закоммичен» не нужен — проверяем через реальный git init.
+function fake(url) {
+  const r = mkdtempSync(join(tmpdir(), "guard-r-"));
+  execFileSync("git", ["-C", r, "init", "-q"]); execFileSync("git", ["-C", r, "config", "user.email", "t@example.kz"]); execFileSync("git", ["-C", r, "config", "user.name", "t"]);
+  if (url) execFileSync("git", ["-C", r, "remote", "add", "origin", url]);
+  mkdirSync(join(r, "specs/T-0001"), { recursive: true }); mkdirSync(join(r, "e2e"));
+  writeFileSync(join(r, "specs/T-0001/tests.lock"), "x\n"); writeFileSync(join(r, "e2e/a.spec.ts"), "x\n");
+  execFileSync("git", ["-C", r, "add", "-A"]); execFileSync("git", ["-C", r, "commit", "-qm", "i"]);
+  return r;
+}
+
+test("T-1140: tradelab-app и tl-pm-demo в разных видах url — хук действует", () => {
+  for (const u of [
+    "https://github.com/TDTL-projects/tl-pm-demo",
+    "https://github.com/tdtl-projects/TL-PM-Demo.git",
+    "git@github.com:TDTL-projects/tradelab-app.git",
+    "ssh://git@github.com/TDTL-projects/tradelab-app",
+    "http://local_proxy@127.0.0.1:41823/git/TDTL-projects/tradelab-app",
+    "http://local_proxy@127.0.0.1:41823/git/TDTL-projects/tl-pm-demo.git",
+  ]) {
+    const r = fake(u);
+    assert.ok(denied(run("Write", lockInput(r), r)), u);
+    assert.ok(denied(run("Write", onlyInput(r), r)), u);
+  }
+});
+
+test("T-1140: другой репозиторий (DocsSystem) — молча пропускает", () => {
+  for (const u of ["https://github.com/TDTL-projects/DocsSystem", "https://github.com/other/tradelab-app", "https://github.com/TDTL-projects/tradelab-app-x"]) {
+    const r = fake(u);
+    for (const input of [lockInput(r), onlyInput(r)]) {
+      const x = run("Write", input, r);
+      assert.equal(x.status, 0, u); assert.equal(x.stderr, ""); assert.equal(x.stdout, "");
+    }
+  }
+});
+
+test("T-1140: нет remote, нет .git — пропускает", () => {
+  const r = fake(null);
+  assert.equal(run("Write", lockInput(r), r).status, 0);
+  const d = mkdtempSync(join(tmpdir(), "guard-nogit-"));
+  mkdirSync(join(d, "specs/T-0001"), { recursive: true });
+  assert.equal(run("Write", { file_path: join(d, "specs/T-0001/tests.lock"), content: "" }, d).status, 0);
+});
+
+test("T-1140: worktree (.git — файл, commondir) — как основной репозиторий", () => {
+  for (const [url, code] of [["https://github.com/TDTL-projects/tradelab-app", 2], ["https://github.com/TDTL-projects/DocsSystem", 0]]) {
+    const main = fake(url);
+    const wt = mkdtempSync(join(tmpdir(), "guard-wt-"));
+    execFileSync("git", ["-C", main, "worktree", "add", "-q", "-b", "b" + code, wt]);
+    assert.equal(run("Write", lockInput(wt), wt).status, code, url);
+    assert.equal(run("Write", onlyInput(wt), wt).status, code, url);
+  }
 });
