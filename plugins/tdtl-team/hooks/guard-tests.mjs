@@ -1,12 +1,41 @@
 // Хук PreToolUse (T-1140 п.14): не даёт править готовый замок тестов и добавлять .skip/.only в тесты.
 // Читает JSON со stdin. Только чтение git (rev-parse, cat-file); сеть и запись файлов не используются.
+// Действует только в tradelab-app и tl-pm-demo (владелец TDTL-projects): репозиторий определяется чтением .git/config, без запуска команд.
 import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync, readFileSync } from "node:fs";
+import { existsSync, realpathSync, readFileSync, statSync } from "node:fs";
 import { resolve, dirname, relative, join, basename } from "node:path";
 
 function git(cwd, args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
   return r.error ? { status: 1, stdout: "" } : r;
+}
+
+// Репозиторий файла: идём вверх до .git (каталог или файл worktree), читаем config, ищем url remote.
+function inScope(start) {
+  try {
+    let dir = start;
+    while (!existsSync(dir) && dirname(dir) !== dir) dir = dirname(dir);
+    for (;;) {
+      const g = join(dir, ".git");
+      if (existsSync(g)) {
+        let gitdir = g;
+        if (statSync(g).isFile()) {
+          const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(g, "utf8"));
+          if (!m) return false;
+          gitdir = resolve(dir, m[1].trim());
+          const cd = join(gitdir, "commondir");
+          if (existsSync(cd)) gitdir = resolve(gitdir, readFileSync(cd, "utf8").trim());
+        }
+        const cfg = readFileSync(join(gitdir, "config"), "utf8");
+        return /^\s*url\s*=\s*\S*[\/:]TDTL-projects\/(tradelab-app|tl-pm-demo)(\.git)?\/?\s*$/im.test(cfg);
+      }
+      const up = dirname(dir);
+      if (up === dir) return false;
+      dir = up;
+    }
+  } catch {
+    return false;
+  }
 }
 
 function deny(text) {
@@ -30,6 +59,7 @@ try {
   if (typeof input.file_path !== "string" || !input.file_path) process.exit(0);
   const cwd = typeof data.cwd === "string" && data.cwd ? data.cwd : process.cwd();
   const file = resolve(cwd, input.file_path);
+  if (!inScope(dirname(file))) process.exit(0);
   const posix = file.split("\\").join("/");
 
   // (1) замок тестов, уже лежащий в HEAD
