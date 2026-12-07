@@ -3,14 +3,15 @@
 // слияния» заменено D-0136 (T-1140, test_t1140_skill.mjs). Метка — и для PR с правками проверок после вердикта (T-0912). Остановка, которая ждёт человека, — с сообщением.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { gate, LIGHT_CI } from "./label-gate.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (f) => readFileSync(join(here, "..", f), "utf8");
-const skill = read("SKILL.md");
+// T-1140 п.13: навык разрезан на ядро SKILL.md и файлы по случаю — правила ищем во всех *.md навыка (ядро первым).
+const skill = ["SKILL.md", ...readdirSync(join(here, "..")).filter((f) => f.endsWith(".md") && f !== "SKILL.md").sort()].map((f) => readFileSync(join(here, "..", f), "utf8")).join("\n");
 const section = (title) => {
   const i = skill.indexOf(`## ${title}`);
   assert.ok(i >= 0, `нет раздела «${title}»`);
@@ -48,12 +49,14 @@ test("T-0912: метка и для правок проверок после ве
   assert.doesNotMatch(s, /сценарий не сливает никогда: это «Слить не дали» ниже — вердикт/);
   assert.match(s, /\*\*Правки проверок\*\*[^\n]*метка после вердикта проверяющего/);
   assert.match(s, /\*\*Секреты\*\* \(раздел «Нужно «да» Ерлана»[^)]*\) и \*\*правку самих чужих замков\*\*/);
-  assert.match(section("Конец запуска"), /\*\*Слить не дали\*\* \(сторож среды, отказ прав, сценарий автослияния не сливает раздел стоп-списка «Нужно «да» Ерлана»[^)]*или правку чужих замков; PR волны в `main` с правками проверок[^;]*; tl-pm-demo — что его сценарий не сливает, team-plugin\)/);
+  // T-1140 п.13: абзац «Слить не дали» из «Конца запуска» — в merge.md, раздел «Слить не дали»
+  assert.match(section("Слить не дали"), /\*\*Слить не дали\*\* \(сторож среды, отказ прав, сценарий автослияния не сливает раздел стоп-списка «Нужно «да» Ерлана»[^)]*или правку чужих замков; PR волны в `main` с правками проверок[^;]*; tl-pm-demo — что его сценарий не сливает, team-plugin\)/);
 });
 
 test("остановка ждёт человека или Архонта — send_message; после вердикта карточку не трогать", () => {
   const end = section("Конец запуска");
-  assert.match(end, /\*\*Остановка ждёт человека или Архонта\*\*[^\n]*`send_message` тому, кого ждёшь[^\n]*ждёшь Архонта — сообщение Ерлану/);
+  // T-1140 п.13: абзац — в tracker.md, раздел «Остановка ждёт человека или Архонта»
+  assert.match(section("Остановка ждёт человека или Архонта"), /\*\*Остановка ждёт человека или Архонта\*\*[^\n]*`send_message` тому, кого ждёшь[^\n]*ждёшь Архонта — сообщение Ерлану/);
   assert.match(end, /После вердикта «готово к разработке»\*\* до «К разработке» карточку не трогаешь/);
   assert.match(read("task.md"), /\*\*Порядок до кода\*\*[^\n]*Сначала все правки карточки[^\n]*потом проверяющий/);
 });

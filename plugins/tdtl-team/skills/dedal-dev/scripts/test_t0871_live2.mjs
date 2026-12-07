@@ -3,14 +3,15 @@
 // пустой при вызванных ролях; нечитаемая расшифровка роли — отдельным счётом; шаг 4в — поиск задач, одно правило, волна — не здесь.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, chmodSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { roleScan } from "./run-usage.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const skill = readFileSync(join(here, "..", "SKILL.md"), "utf8");
+// T-1140 п.13: навык разрезан на ядро SKILL.md и файлы по случаю — правила ищем во всех *.md навыка (ядро первым).
+const skill = ["SKILL.md", ...readdirSync(join(here, "..")).filter((f) => f.endsWith(".md") && f !== "SKILL.md").sort()].map((f) => readFileSync(join(here, "..", f), "utf8")).join("\n");
 const section = (title) => {
   const i = skill.indexOf(`## ${title}`);
   assert.ok(i >= 0, `нет раздела «${title}»`);
@@ -57,5 +58,6 @@ test("шаг 4в: поиск задач по журналу за три дня; 
 });
 
 test("Конец запуска: сверка после слияния человеком — ссылкой на шаг 4в (одно правило — в одном месте)", () => {
-  assert.match(section("Конец запуска"), /шаг 4в/);
+  // T-1140 п.13: абзац «Слить не дали» из «Конца запуска» — в merge.md, раздел «Слить не дали»
+  assert.match(section("Слить не дали"), /шаг 4в/);
 });

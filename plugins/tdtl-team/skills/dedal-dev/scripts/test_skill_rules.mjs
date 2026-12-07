@@ -4,12 +4,13 @@
 // 2) после записи «остановка» или «вопрос» — ни одной записи без вида («запуск закончен» — в ту же запись), иначе ответ не разбудит.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const skill = readFileSync(join(here, "..", "SKILL.md"), "utf8");
+// T-1140 п.13: навык разрезан на ядро SKILL.md и файлы по случаю — правила ищем во всех *.md навыка (ядро первым).
+const skill = ["SKILL.md", ...readdirSync(join(here, "..")).filter((f) => f.endsWith(".md") && f !== "SKILL.md").sort()].map((f) => readFileSync(join(here, "..", f), "utf8")).join("\n");
 const section = (title) => {
   const i = skill.indexOf(`## ${title}`);
   assert.ok(i >= 0, `нет раздела «${title}»`);
@@ -51,8 +52,9 @@ test("правило 2: после «остановки» или «вопрос�
   assert.match(end, /текст начинается дословно «Дедал: запуск закончен — остановка: <причина>»/);
   assert.match(end, /так же в «Слить не дали» ниже, только статус там другой/);
   assert.doesNotMatch(end, /кроме «Слить не дали»/);
-  // «Слить не дали»: запись вида «остановка» — она же конец запуска
-  const merge = end.slice(end.indexOf("**Слить не дали**"));
+  // «Слить не дали»: запись вида «остановка» — она же конец запуска (T-1140 п.13: абзац — в merge.md, раздел «Слить не дали»)
+  const merge = section("Слить не дали");
+  assert.match(merge, /\*\*Слить не дали\*\*/);
   assert.match(merge, /она же конец запуска, отдельной «запуск закончен» после неё нет: «Дедал: запуск закончен — остановка: слить PR #N/);
   assert.match(end, /T-0811/);
   assert.match(section("Запись в трекер"), /После «остановки» или «вопроса» в задаче записей без вида нет/);

@@ -3,13 +3,14 @@
 // этапа; приёмка волны одной кнопкой; кнопка автослияния трекера (расписания нет).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (f) => readFileSync(join(here, "..", f), "utf8");
-const all = () => ["SKILL.md", "task.md", "fast.md", "wave.md"].map(read).join("\n");
+// T-1140 п.13: навык разрезан на ядро SKILL.md и файлы по случаю — «все» = все *.md навыка, ядро первым.
+const all = () => ["SKILL.md", ...readdirSync(join(here, "..")).filter((f) => f.endsWith(".md") && f !== "SKILL.md").sort()].map(read).join("\n");
 const section = (text, title) => {
   const i = text.indexOf(`## ${title}`);
   assert.ok(i >= 0, `нет раздела «${title}»`);
@@ -23,15 +24,17 @@ test("D-0136 п.1: полный прогон — только на чекпои�
   assert.match(s, /в конце этапа/);
   assert.match(s, /красные куски и задетые починкой/);
   assert.match(s, /«три зелёных подряд» не нужно/);
-  assert.match(s, /свои экраны у исполнителя/);
-  assert.match(s, /строка «У себя»/);
+  assert.match(s, /свои экраны — `merge\.md`/, "свои экраны до метки — в merge.md (одно место)");
+  const m = section(read("merge.md"), "Слияние — меткой (tradelab-app, T-0769)");
+  assert.match(m, /свои экраны у исполнителя/);
+  assert.match(m, /строка «У себя»/);
   assert.match(s, /-f "ref=\$B"/);
   assert.doesNotMatch(all(), /## Экраны и база до слияния/);
   assert.doesNotMatch(all(), /до метки (зелёный )?полный прогон на ветке PR/);
   assert.doesNotMatch(all(), /«Экраны и база до слияния»/);
-  assert.match(section(read("SKILL.md"), "Слияние — меткой (tradelab-app"), /свои экраны исполнителя зелёные/);
+  assert.match(section(read("merge.md"), "Слияние — меткой (tradelab-app"), /свои экраны исполнителя зелёные/);
   assert.match(s, /вечерняя проверка Астериона по `main` по задетому за день \(`asterion\/8-evening\.md`, п\.2\)/, "не «все»");
-  assert.doesNotMatch(read("SKILL.md") + read("task.md"), /«все» по `main` гоняет вечерняя проверка/);
+  assert.doesNotMatch(all(), /«все» по `main` гоняет вечерняя проверка/);
   // остатки D-0132: «прогон на ветке PR» — только в 4д (разбор старых записей)
   const readme = readFileSync(join(here, "..", "..", "..", "..", "..", "README.md"), "utf8");
   const rest = (all() + readme).split("\n").filter((l) => !/^4д\./.test(l)).join("\n");
@@ -56,8 +59,8 @@ test("D-0136 п.1: повтор после красного — красные �
 });
 
 test("D-0136 п.2: Голем — только в конце волны и перед приёмкой блока", () => {
-  assert.match(read("SKILL.md"), /Голем — только в конце волны и перед приёмкой блока/);
-  assert.match(read("SKILL.md"), /сообщение не шлёшь, пока PR волны не слит в `main`/);
+  assert.match(read("start.md"), /Голем — только в конце волны и перед приёмкой блока/);
+  assert.match(read("start.md"), /сообщение не шлёшь, пока PR волны не слит в `main`/);
   assert.match(read("wave.md"), /\*\*Голем\*\* \(D-0136 п\.2\)/);
 });
 
@@ -83,7 +86,7 @@ test("D-0136 п.5, п.6: workflows — первым PR этапа; приёмк�
 });
 
 test("T-1140 п.2: у автослияния трекера расписания нет — кнопка Дедала", () => {
-  const s = section(read("SKILL.md"), "Слияние — меткой (tl-pm-demo, T-1065)");
+  const s = section(read("merge.md"), "Слияние — меткой (tl-pm-demo, T-1065)");
   assert.match(s, /Расписания у сценария трекера нет/);
   assert.match(s, /tl-pm-demo\/actions\/workflows\/automerge\.yml\/dispatches -f ref=main/);
 });
