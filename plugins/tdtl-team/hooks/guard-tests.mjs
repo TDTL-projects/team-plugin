@@ -10,11 +10,12 @@ function git(cwd, args) {
   return r.error ? { status: 1, stdout: "" } : r;
 }
 
-// Репозиторий файла: идём вверх до .git (каталог или файл worktree), читаем config, ищем url remote.
+// Репозиторий файла: настоящий путь (симлинки раскрыты), вверх до .git (каталог или файл worktree), любой url в config (remote, субмодуль).
 function inScope(start) {
   try {
     let dir = start;
     while (!existsSync(dir) && dirname(dir) !== dir) dir = dirname(dir);
+    dir = realpathSync(dir);
     for (;;) {
       const g = join(dir, ".git");
       if (existsSync(g)) {
