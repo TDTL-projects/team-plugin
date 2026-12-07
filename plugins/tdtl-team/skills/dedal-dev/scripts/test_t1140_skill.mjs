@@ -21,7 +21,7 @@ test("D-0136 п.1: полный прогон — только на чекпои�
   const s = section(all(), "Полный прогон — только на чекпоинтах (tradelab-app, D-0136)");
   assert.match(s, /перед волной/);
   assert.match(s, /в конце этапа/);
-  assert.match(s, /только красные куски/);
+  assert.match(s, /красные куски и задетые починкой/);
   assert.match(s, /«три зелёных подряд» не нужно/);
   assert.match(s, /свои экраны у исполнителя/);
   assert.match(s, /строка «У себя»/);
@@ -30,6 +30,17 @@ test("D-0136 п.1: полный прогон — только на чекпои�
   assert.doesNotMatch(all(), /до метки (зелёный )?полный прогон на ветке PR/);
   assert.doesNotMatch(all(), /«Экраны и база до слияния»/);
   assert.match(section(read("SKILL.md"), "Слияние — меткой (tradelab-app"), /свои экраны исполнителя зелёные/);
+  assert.match(s, /вечерняя проверка Астериона по `main` по задетому за день \(`asterion\/8-evening\.md`, п\.2\)/, "не «все»");
+  assert.doesNotMatch(read("SKILL.md") + read("task.md"), /«все» по `main` гоняет вечерняя проверка/);
+  // остатки D-0132: «прогон на ветке PR» — только в 4д (разбор старых записей)
+  const readme = readFileSync(join(here, "..", "..", "..", "..", "..", "README.md"), "utf8");
+  const rest = (all() + readme).split("\n").filter((l) => !/^4д\./.test(l)).join("\n");
+  assert.doesNotMatch(rest, /прогон\S* (на )?ветк[еи] PR(?! нет| задачи (его )?нет| задачи \(режим)/);
+});
+
+test("D-0136 п.3: PR на цепочку — только когда сторожа репозитория знают строку «Задачи:»", () => {
+  assert.match(read("wave.md"), /\*\*Только когда готовы обе опоры\*\*/);
+  assert.match(read("wave.md"), /нет — PR на задачу, как раньше/);
 });
 
 test("D-0136 п.2: Голем — только в конце волны и перед приёмкой блока", () => {
@@ -48,7 +59,8 @@ test("D-0136 п.3: PR волны на цепочку или зону, строк
 test("D-0136 п.4: уроки по ходу — в specs/T-xxxx/lessons.md, общий LESSONS — одним PR в конце этапа", () => {
   assert.match(read("task.md"), /`specs\/T-xxxx\/lessons\.md`/);
   assert.match(read("wave.md"), /\*\*Уроки этапа — одним PR\*\*/);
-  assert.doesNotMatch(read("fast.md"), /внесёт ближайший PR режима «задача»/);
+  assert.match(read("task.md"), /\*\*в задаче волны tradelab-app\*\*/, "вне волны — прежний путь в specs/LESSONS.md");
+  assert.match(read("fast.md"), /ближайший PR режима «задача» в этом репозитории или PR уроков в конце волны/);
 });
 
 test("D-0136 п.5, п.6: workflows — первым PR этапа; приёмка волны одной кнопкой", () => {
