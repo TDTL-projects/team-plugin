@@ -140,3 +140,9 @@ test("ядро знает формат конца запуска и начало
   assert.match(core, /«Дедал: запуск закончен — остановка: <причина>»/);
   assert.match(core, /«Дедал: запуск начат — повод …, режим …, tdtl-team <версия>»/);
 });
+
+test("таблица ядра: свои экраны до метки — у merge.md, у run-checks.md — только полный прогон", () => {
+  const row = (f) => core.split("\n").find((l) => l.startsWith("|") && l.includes("`" + f + "`") && !l.includes("`fast.md`"));
+  assert.ok(row("merge.md").includes("свои экраны до метки"), "строка merge.md без своих экранов");
+  assert.ok(!row("run-checks.md").includes("свои экраны"), "строка run-checks.md снова шлёт за своими экранами");
+});
