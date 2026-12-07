@@ -4,14 +4,15 @@
 // в dev_run одним вызовом со всем выводом. Повод merged (PR слит человеком) — сверка проверяющего после слияния.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { main } from "./run-usage.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const skill = readFileSync(join(here, "..", "SKILL.md"), "utf8");
+// T-1140 п.13: навык разрезан на ядро SKILL.md и файлы по случаю — правила ищем во всех *.md навыка (ядро первым).
+const skill = ["SKILL.md", ...readdirSync(join(here, "..")).filter((f) => f.endsWith(".md") && f !== "SKILL.md").sort()].map((f) => readFileSync(join(here, "..", f), "utf8")).join("\n");
 const section = (title) => {
   const i = skill.indexOf(`## ${title}`);
   assert.ok(i >= 0, `нет раздела «${title}»`);

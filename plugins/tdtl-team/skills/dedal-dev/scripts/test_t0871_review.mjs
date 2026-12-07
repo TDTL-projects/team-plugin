@@ -6,7 +6,7 @@
 // Замечания: check-commits не принимает заглушку «Claude <модель>» и «Claude Code»; --roles без --since — ошибка вызова.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { gate, main as gateMain, LIGHT_CI } from "./label-gate.mjs";
@@ -14,7 +14,8 @@ import { unsigned } from "./check-commits.mjs";
 import { main as usageMain } from "./run-usage.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const skill = readFileSync(join(here, "..", "SKILL.md"), "utf8");
+// T-1140 п.13: навык разрезан на ядро SKILL.md и файлы по случаю — правила ищем во всех *.md навыка (ядро первым).
+const skill = ["SKILL.md", ...readdirSync(join(here, "..")).filter((f) => f.endsWith(".md") && f !== "SKILL.md").sort()].map((f) => readFileSync(join(here, "..", f), "utf8")).join("\n");
 const section = (title) => {
   const i = skill.indexOf(`## ${title}`);
   assert.ok(i >= 0, `нет раздела «${title}»`);

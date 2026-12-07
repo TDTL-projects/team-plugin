@@ -6,13 +6,14 @@
 // (check-commits.mjs); в «запуск начат» — версия плагина.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const plugin = join(here, "..", "..", "..");
-const skill = readFileSync(join(here, "..", "SKILL.md"), "utf8");
+// T-1140 п.13: навык разрезан на ядро SKILL.md и файлы по случаю — правила ищем во всех *.md навыка (ядро первым).
+const skill = ["SKILL.md", ...readdirSync(join(here, "..")).filter((f) => f.endsWith(".md") && f !== "SKILL.md").sort()].map((f) => readFileSync(join(here, "..", f), "utf8")).join("\n");
 const front = (md) => md.slice(0, md.indexOf("\n---", 3));
 const section = (title) => {
   const i = skill.indexOf(`## ${title}`);
