@@ -126,7 +126,7 @@ test("T-1200 AC-2: сложность не «простая» или не зад
     assert.equal(first(r), "полоса 2", c);
     assert.match(r.out, new RegExp(`^- задача — сложность ${c}`, "m"));
   }
-  const none = lane("tradelab-app", { stop: TL_CLEAN, complexity: undefined });
+  const none = main(["--repo", "tradelab-app", "--changed", file(""), "--stop-list", file(TL_CLEAN)]); // T-1200 tests-2.lock: флага --complexity нет (помощник lane подставлял «простая» на undefined)
   assert.equal(none.code, 0);
   assert.equal(first(none), "полоса 2");
   assert.match(none.out, /^- задача — сложность /m);
