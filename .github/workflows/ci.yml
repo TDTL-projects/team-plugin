@@ -1,0 +1,77 @@
+# T-1207: проверки плагина на каждый PR и push в main. Без сети и без зависимостей — только node и python3.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: plugins/tdtl-team
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Заголовки — name и description у всех SKILL.md и агентов
+        run: |
+          node -e '
+            const fs = require("fs");
+            const files = [
+              ...fs.readdirSync("skills").map((d) => `skills/${d}/SKILL.md`).filter((f) => fs.existsSync(f)),
+              ...fs.readdirSync("agents").filter((f) => f.endsWith(".md")).map((f) => `agents/${f}`),
+            ];
+            let bad = 0;
+            for (const f of files) {
+              const m = fs.readFileSync(f, "utf8").match(/^---\r?\n([\s\S]*?)\r?\n---/);
+              for (const k of ["name", "description"]) {
+                if (!m || !new RegExp(`^${k}:[ \\t]*\\S`, "m").test(m[1])) { console.error(`${f}: нет ${k}`); bad = 1; }
+              }
+            }
+            console.log(`заголовков проверено: ${files.length}`);
+            process.exit(bad);
+          '
+
+      - name: Тесты скриптов (node)
+        run: |
+          set -e
+          # test_bpmn_to_figjam.js не здесь: ему нужны схемы T-0124 вне репозитория (spec T-0220 — в репозиторий не класть).
+          for f in $(find . \( -name 'test_*.mjs' -o -name 'test_*.js' \) ! -name 'test_bpmn_to_figjam.js' | sort); do
+            echo "::group::$f"; node "$f"; echo "::endgroup::"
+          done
+
+      - name: Тесты скриптов (python3)
+        run: |
+          set -e
+          for f in $(find . -name 'test_*.py' | sort); do
+            echo "::group::$f"; python3 "$f"; echo "::endgroup::"
+          done
+
+      - name: check-text — как его вызывает навык dedal-dev
+        run: |
+          ct=skills/dedal-dev/scripts/check-text.mjs
+          node $ct 'Дедал: PR #12 открыт, коммит abc123'
+          c=0; node $ct 'коммит c9a70959c64c2a299a08749afb1844537abe962c' || c=$?; [ "$c" -eq 1 ]
+          c=0; echo 'запуск 1234567' | node $ct || c=$?; [ "$c" -eq 1 ]
+
+      - name: Бюджет чтения рабочего запуска dedal-dev
+        run: |
+          out=$(node --test-name-pattern='рабочий запуск волны читает' skills/dedal-dev/scripts/test_t1140_split.mjs)
+          echo "$out"
+          echo "$out" | grep -q '^# tests 1$' || { echo "тест бюджета не найден"; exit 1; }
