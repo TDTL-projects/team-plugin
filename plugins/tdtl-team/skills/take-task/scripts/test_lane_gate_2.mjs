@@ -17,8 +17,8 @@ const PM_CLEAN = "Стоп-список: «да» Ерлана не нужно �
 const L = (repo, { changed = "a.txt\n", stop, fast, risky } = {}) => {
   const a = ["--repo", repo, "--complexity", "простая", "--changed", file(changed)];
   if (stop !== undefined) a.push("--stop-list", file(stop));
-  if (fast !== undefined) a.push("--fast-mode", file(fast));
-  if (risky !== undefined) a.push("--risky", file(risky));
+  if (fast !== undefined || repo === "tradelab-app") a.push("--fast-mode", file(fast ?? "быстрый можно: 1 файл\n")); // tests-4.lock: флаги обязательны
+  if (risky !== undefined || repo === "team-plugin") a.push("--risky", file(risky ?? ""));
   return lane(a);
 };
 
@@ -72,7 +72,7 @@ const root = ({ spec, tests }) => {
   return r;
 };
 const PR = (r, changed) => gate(["pr", "--task", "T-9000", "--root", r, "--changed", file(changed), "--lock-diff", file(""),
-  "--stop-list", file(""), "--repo", "team-plugin", "--complexity", "простая"]);
+  "--stop-list", file(""), "--repo", "team-plugin", "--complexity", "простая", "--risky", file("")]);
 
 test("T-1200 AC-4: pr — AC берутся из «Готово, когда»: чужой AC в другом разделе теста не требует", () => {
   const spec = "## Готово, когда\n- AC-1: x\n\n## Развилки\n- как в T-0900 AC-7\n\n## Изменения\n- t/a.mjs\n";

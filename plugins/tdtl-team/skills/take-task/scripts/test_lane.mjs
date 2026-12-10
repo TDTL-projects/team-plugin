@@ -16,7 +16,7 @@ const lane = (repo, { changed = "", stop, fast, complexity = "простая" } 
   const argv = ["--repo", repo, "--changed", file(changed)];
   if (complexity !== undefined) argv.push("--complexity", complexity);
   if (stop !== undefined) argv.push("--stop-list", file(stop));
-  if (fast !== undefined) argv.push("--fast-mode", file(fast));
+  if (fast !== undefined || repo === "tradelab-app") argv.push("--fast-mode", file(fast ?? "быстрый можно: 1 файл\n")); if (repo === "team-plugin") argv.push("--risky", file("")); // tests-4.lock: флаги обязательны (вердикт Астериона по PR #89)
   return main(argv);
 };
 const first = (r) => r.out.split("\n")[0];
@@ -126,7 +126,7 @@ test("T-1200 AC-2: сложность не «простая» или не зад
     assert.equal(first(r), "полоса 2", c);
     assert.match(r.out, new RegExp(`^- задача — сложность ${c}`, "m"));
   }
-  const none = main(["--repo", "tradelab-app", "--changed", file(""), "--stop-list", file(TL_CLEAN)]); // T-1200 tests-2.lock: флага --complexity нет (помощник lane подставлял «простая» на undefined)
+  const none = main(["--repo", "tradelab-app", "--changed", file(""), "--stop-list", file(TL_CLEAN), "--fast-mode", file("быстрый можно: 1 файл\n")]); // T-1200 tests-2.lock: флага --complexity нет (помощник lane подставлял «простая» на undefined)
   assert.equal(none.code, 0);
   assert.equal(first(none), "полоса 2");
   assert.match(none.out, /^- задача — сложность /m);

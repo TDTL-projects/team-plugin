@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { laneFromArgs, InputError, arg, read } from "./lane.mjs";
+import { laneFromArgs, InputError, arg, read, parseChanged } from "./lane.mjs";
 const tryRead = (path) => { try { return readFileSync(path, "utf8"); } catch { return undefined; } };
 const lines = (text) => text.split("\n").map((l) => l.trim()).filter(Boolean);
 
@@ -75,7 +75,7 @@ function prCmd(argv) {
   const task = arg(argv, "--task");
   if (!/^T-\d{4,}$/.test(task ?? "")) throw new InputError("нет --task T-xxxx");
   const root = arg(argv, "--root") ?? ".";
-  const changed = lines(read(arg(argv, "--changed"), "--changed"));
+  const changed = [...new Set(parseChanged(read(arg(argv, "--changed"), "--changed")).map((e) => e.path))];
   if (!changed.length) throw new InputError("--changed пуст — ветка без изменений или git не ответил");
   const lockDiff = lines(read(arg(argv, "--lock-diff"), "--lock-diff"));
   const lane = laneFromArgs(argv); // тот же расчёт, что lane.mjs: стоп-лист, fast-mode, сложность

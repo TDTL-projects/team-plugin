@@ -72,7 +72,7 @@ const GOOD = () => mkRoot({
   tests: { "plugins/tdtl-team/skills/pm/scripts/test_foo.mjs": 'test("T-9000 AC-1: a"); test("T-9000 AC-2: b");\n' },
 });
 const pr = (root, { changed = "plugins/tdtl-team/skills/pm/scripts/foo.mjs\n", lockDiff = "", stop = CLEAN_STOP, repo = "team-plugin", complexity = "простая", extra = [] } = {}) =>
-  main(["pr", "--task", "T-9000", "--root", root, "--changed", file(changed), "--lock-diff", file(lockDiff), "--stop-list", file(stop), "--repo", repo, "--complexity", complexity, ...extra]);
+  main(["pr", "--task", "T-9000", "--root", root, "--changed", file(changed), "--lock-diff", file(lockDiff), "--stop-list", file(stop), "--repo", repo, "--complexity", complexity, ...(repo === "team-plugin" ? ["--risky", file("")] : repo === "tradelab-app" ? ["--fast-mode", file("быстрый можно: 1 файл\n")] : []), ...extra]); // tests-4.lock: флаги обязательны
 const lastLine = (r) => r.out.trim().split("\n").at(-1);
 
 test("T-1200 AC-4: pr — чистая ветка: код 0, последняя строка — «полоса 1: ревьюер смотрит смысл»", () => {

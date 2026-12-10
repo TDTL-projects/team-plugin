@@ -5,10 +5,14 @@
 //   node lane.mjs --repo <tradelab-app|tl-pm-demo|DocsSystem|team-plugin> --complexity <простая|средняя|сложная>
 //                 --changed <вывод git diff --name-only> --stop-list <вывод scripts/stop-list.sh> (у team-plugin не нужен)
 //                 [--fast-mode <вывод fast-mode.mjs>] [--risky <файл>]
+//   --changed: лучше `git diff --name-status --no-renames` (статус A — новый файл); принимается и --name-only, и R/C с обоими путями,
+//   пути в кавычках git (\ooo) и с ./ разбираются. --task T-xxxx [--root <папка>]: свои замки specs/T-xxxx/tests*.lock — не «чужой».
+//   --fast-mode обязателен для tradelab-app, --risky — для team-plugin (пустой файл — «ничего не нашёл»): нет флага — код 2.
 //   --risky (team-plugin): добавленные строки диффа с внешними командами, сетью или удалением файлов — их находит вызывающий
 //   своим grep (правило в навыке); файл не пуст — полоса 3, «да» Ерлана по стоп-списку CLAUDE.md team-plugin.
 // Вывод: «полоса N», затем «- <файл или «задача»> — <причина>». Код 0 — ответ; 2 — вход не прочитан (полосу не угадываем).
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Разделы стоп-листов: начало заголовка → полоса. Заголовок — строка без отступа, кончается на «:». */
@@ -44,11 +48,60 @@ const TP_RULES = [
   [/^plugins\/tdtl-team\/hooks\//, 3, "хуки — «да» Ерлана"],
   [/(^|\/)(settings\.json|\.mcp\.json|marketplace\.json)$/, 3, "настройки — «да» Ерлана"],
   [/^plugins\/tdtl-team\/skills\/take-task\//, 2, "take-task — правка проверок, проверяющий линии"],
-  [/^plugins\/tdtl-team\/agents\/(reviewer|spec-tests)\.md$/, 2, "ревьюер и тесты до кода — правка проверок, проверяющий линии"],
+  [/^plugins\/tdtl-team\/agents\/(reviewer|spec-tests|dev-checker)\.md$/, 2, "ревьюер, тесты до кода, проверяющий — правка проверок, проверяющий линии"],
+  [/^plugins\/tdtl-team\/skills\/dedal-dev\/scripts\//, 2, "сторожа и тесты dedal-dev — правка проверок, проверяющий линии"],
   [/^CLAUDE\.md$/, 2, "правила репозитория — правка проверок, проверяющий линии"],
 ];
 
 class InputError extends Error {}
+
+/** Путь из вывода git: снять кавычки и \ooo (core.quotepath), ./ в начале. */
+function unquote(p) {
+  let x = p.trim();
+  if (x.length > 1 && x.startsWith('"') && x.endsWith('"')) {
+    const bytes = [];
+    const body = x.slice(1, -1);
+    const ESC = { n: 10, t: 9, r: 13, '"': 34, "\\": 92, a: 7, b: 8, f: 12, v: 11 };
+    for (let i = 0; i < body.length; i++) {
+      const c = body[i];
+      if (c !== "\\") { bytes.push(...Buffer.from(c, "utf8")); continue; }
+      const oct = body.slice(i + 1, i + 4);
+      if (/^[0-7]{3}$/.test(oct)) { bytes.push(parseInt(oct, 8)); i += 3; continue; }
+      const e = body[i + 1];
+      if (e in ESC) { bytes.push(ESC[e]); i += 1; continue; }
+      throw new InputError(`путь в кавычках не разобрался: ${p}`);
+    }
+    x = Buffer.from(bytes).toString("utf8");
+  }
+  while (x.startsWith("./")) x = x.slice(2);
+  return x;
+}
+
+/** Вход --changed: строки --name-only или --name-status (статус, таб, путь; у R/C — оба пути). → [{ status, path }] */
+export function parseChanged(text) {
+  const out = [];
+  for (const raw of text.replace(/\r/g, "").split("\n")) {
+    if (!raw.trim()) continue;
+    const parts = raw.split("\t");
+    if (parts.length > 1 && /^[ACDMRTUX][0-9]*$/.test(parts[0])) {
+      for (const q of parts.slice(1)) out.push({ status: parts[0][0], path: unquote(q) });
+    } else out.push({ status: "?", path: unquote(raw) });
+  }
+  return out;
+}
+
+/** Файлы своих замков задачи (specs/T-xxxx/tests*.lock) — пути замков и тестов в них. */
+function ownLocks(root, task) {
+  const own = new Set();
+  if (!task) return own;
+  for (const name of ["tests.lock", ...Array.from({ length: 20 }, (_, i) => `tests-${i + 2}.lock`)]) {
+    let t;
+    try { t = readFileSync(join(root, "specs", task, name), "utf8"); } catch { continue; }
+    own.add(`specs/${task}/${name}`);
+    for (const l of t.split("\n")) if (l.trim()) own.add(l.trim());
+  }
+  return own;
+}
 
 export function arg(argv, name) {
   const i = argv.indexOf(name);
@@ -63,7 +116,7 @@ export function read(path, name) {
 /** Разбор стоп-листа: [{ lane, why, path }]. Неизвестный заголовок или ни одного известного — InputError. */
 function stopReasons(repo, text) {
   const known = SECTIONS[repo];
-  const lines = text.split("\n");
+  const lines = text.replace(/\r/g, "").split("\n");
   const out = [];
   let section = null, seen = false;
   const files = [];
@@ -71,7 +124,7 @@ function stopReasons(repo, text) {
     if (!line.trim()) continue;
     if (/^\s/.test(line)) {
       if (!section) continue;
-      const path = line.trim().split(" — ")[0];
+      const path = unquote(line.trim().split(" — ")[0]);
       files.push({ section, path });
       continue;
     }
@@ -95,7 +148,7 @@ function stopReasons(repo, text) {
 }
 
 function fastReasons(text) {
-  const t = text.trim();
+  const t = text.replace(/\r/g, "").trim();
   if (t.startsWith("быстрый можно")) return [];
   if (!t.startsWith("в режим «задача»:")) throw new InputError("вывод fast-mode не того вида");
   const rows = t.split("\n").slice(1).filter((l) => l.startsWith("- "));
@@ -103,33 +156,40 @@ function fastReasons(text) {
   return rows.map((l) => {
     const [path, ...why] = l.slice(2).split(" — ");
     const w = why.join(" — ");
-    return { lane: FAST_HARD.includes(w) ? 3 : 2, path, why: `fast-mode: ${w}` };
+    return { lane: FAST_HARD.includes(w.trim()) ? 3 : 2, path: unquote(path), why: `fast-mode: ${w.trim()}` };
   });
 }
 
-function pathReasons(changed) {
+const TP_LOCK = /^specs\/(T-\d+)\/tests[^/]*\.lock$/;
+const TP_TEST = /^plugins\/tdtl-team\/(skills\/[^/]+\/scripts|hooks)\/(.*\/)?test_[^/]*$/;
+
+function pathReasons(entries, own) {
   const out = [];
-  for (const path of changed.split("\n").map((l) => l.trim()).filter(Boolean)) {
+  for (const { status, path } of entries) {
     const r = TP_RULES.find(([re]) => re.test(path));
-    if (r) out.push({ lane: r[1], path, why: r[2] });
+    if (r) { out.push({ lane: r[1], path, why: r[2] }); continue; }
+    if (TP_LOCK.test(path) && !own.has(path)) { out.push({ lane: 2, path, why: "чужой замок тестов — проверяющий линии" }); continue; }
+    if (TP_TEST.test(path) && status !== "A" && !own.has(path)) out.push({ lane: 2, path, why: "тест прежней задачи — проверяющий линии" });
   }
   return out;
 }
 
 /** Полоса по входам (тексты, не пути). Бросает InputError на непонятном входе. */
-export function lane({ repo, complexity, changed, stopList, fastMode, risky }) {
-  if (!(repo in SECTIONS) && repo !== "team-plugin") throw new InputError(`репозиторий не знаю: ${repo}`);
+export function lane({ repo, complexity, changed, stopList, fastMode, risky, own = new Set() }) {
+  if (!Object.hasOwn(SECTIONS, repo ?? "") && repo !== "team-plugin") throw new InputError(`репозиторий не знаю: ${repo}`);
   const reasons = [];
   if (repo === "team-plugin") {
     if (!changed.trim()) throw new InputError("--changed пуст — ветка без изменений или git не ответил");
-    reasons.push(...pathReasons(changed));
-    if (risky !== undefined && risky.trim()) reasons.push({ lane: 3, path: "дифф", why: "скрипт с внешними командами, сетью или удалением файлов — «да» Ерлана" });
+    if (risky === undefined) throw new InputError("нет --risky (team-plugin): файл с найденными grep строками, пустой — ничего не найдено");
+    reasons.push(...pathReasons(parseChanged(changed), own));
+    if (risky.trim()) reasons.push({ lane: 3, path: "дифф", why: "скрипт с внешними командами, сетью или удалением файлов — «да» Ерлана" });
   }
   else {
     if (stopList === undefined) throw new InputError("нет --stop-list");
     if (!stopList.trim()) throw new InputError("стоп-лист пуст");
     reasons.push(...stopReasons(repo, stopList));
   }
+  if (repo === "tradelab-app" && fastMode === undefined) throw new InputError("нет --fast-mode (tradelab-app): без него вход, деньги и база стенда не видны");
   if (fastMode !== undefined) reasons.push(...fastReasons(fastMode));
   if (complexity !== "простая") reasons.push({ lane: 2, path: "задача", why: `сложность ${complexity ?? "не задана"}` });
   const n = Math.max(1, ...reasons.map((r) => r.lane));
@@ -153,6 +213,7 @@ export function laneFromArgs(argv) {
     stopList: repo === "team-plugin" ? undefined : sl === undefined ? undefined : read(sl, "--stop-list"),
     fastMode: fm === undefined ? undefined : read(fm, "--fast-mode"),
     risky: arg(argv, "--risky") === undefined ? undefined : read(arg(argv, "--risky"), "--risky"),
+    own: ownLocks(arg(argv, "--root") ?? ".", arg(argv, "--task")),
   });
 }
 
