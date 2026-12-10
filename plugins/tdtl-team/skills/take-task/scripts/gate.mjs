@@ -1,0 +1,144 @@
+#!/usr/bin/env node
+// T-1200: проверки полосы 1 — то, что описывается без «оцени, реши», делает скрипт, а не проверяющий на Opus.
+// Скрипт только читает файлы: вывод git и стоп-листа ему передаёт вызывающий (внешних команд здесь нет).
+//   node gate.mjs seed-form <файл зерна>
+//   node gate.mjs pr --task T-xxxx --changed <файл> --lock-diff <файл> --stop-list <файл> --repo <репо>
+//                    [--fast-mode <файл>] [--complexity <…>] [--root <корень рабочей копии; по умолчанию ближайшая вверх папка с .git>]
+//   node gate.mjs after-merge --merged-tree <id> --expected-tree <id>
+// Коды: 0 — чисто; 1 — стоп (или нужен проверяющий, или «да»); 2 — вход не прочитан.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { laneFromArgs, InputError, arg, read, parseChanged, repoRoot } from "./lane.mjs";
+const tryRead = (path) => { try { return readFileSync(path, "utf8"); } catch { return undefined; } };
+const lines = (text) => text.split("\n").map((l) => l.trim()).filter(Boolean);
+
+// ---------- seed-form ----------
+const COMMON = ["Репозиторий", "Техпроект", "Меняет базу", "Правки проверок", "Спека", "Приёмка"];
+
+/** Пропущенные строки раздела «Для разработки (Дедал|Хугин)»; null — раздела нет. */
+export function seedForm(raw) {
+  const text = raw.replace(/\r/g, "");
+  const m = text.match(/^## Для разработки \((Дедал|Хугин)\)[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
+  if (!m) return null;
+  const have = new Map();
+  for (const l of m[2].split("\n")) {
+    const x = l.replace(/[*`«»"]/g, "").match(/^\s*-\s*([^:]+?)\s*:(.*)$/);
+    if (x && x[2].trim()) have.set(x[1].trim(), x[2].trim());
+  }
+  const need = [...COMMON];
+  const tech = have.get("Техпроект");
+  if (tech && /^нет(?!\p{L})/iu.test(tech)) need.push("Затрагивает", "Чем проверяется");
+  else if (tech && tech.startsWith("docs/waves/")) need.push("Порядок");
+  return need.filter((n) => !have.has(n));
+}
+
+function seedFormCmd(argv) {
+  const missing = seedForm(read(argv[0], "файл зерна"));
+  if (missing === null) return { code: 1, out: "форма зерна: раздела «## Для разработки (Дедал)» или «(Хугин)» нет" };
+  if (missing.length) return { code: 1, out: `форма зерна: нет строк — ${missing.join(", ")}` };
+  return { code: 0, out: "форма зерна: ок" };
+}
+
+// ---------- pr ----------
+const NOT_COUNTED = (task, p) => p.startsWith(`specs/${task}/`) || p === "plugins/tdtl-team/.claude-plugin/plugin.json";
+
+/** Раздел «## <имя>» текста; нет раздела — undefined. */
+function section(text, name) {
+  const m = text.match(new RegExp(`^## ${name}[^\\n]*\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, "m"));
+  return m ? m[1] : undefined;
+}
+
+/** Номера AC из раздела «Готово, когда» (нет раздела — из всего текста). */
+const acIds = (text) => allAc(section(text, "Готово, когда") ?? text);
+const allAc = (text) => [...new Set([...text.matchAll(/\bAC-(\d+)\b/g)].map((m) => Number(m[1])))].sort((a, b) => a - b);
+
+/** Строки раздела «Проверки» спеки. */
+function checksSection(spec) {
+  return (section(spec, "Проверки") ?? "").split("\n");
+}
+
+/** Слова текста, похожие на пути: для сверки «названа папка-предок». */
+function tokens(text) {
+  return new Set(text.split(/[\s`'"«»(),;]+/).map((t) => t.replace(/[.:]+$/, "").replace(/\/+$/, "")).filter(Boolean));
+}
+
+/** Назван ли путь в тексте: сам путь подстрокой или папка-предок отдельным словом. */
+function named(path, text, toks) {
+  if (text.includes(path)) return true;
+  const parts = path.split("/");
+  for (let i = parts.length - 1; i > 1; i--) if (toks.has(parts.slice(0, i).join("/"))) return true;
+  return false;
+}
+
+function prCmd(argv) {
+  const task = arg(argv, "--task");
+  if (!/^T-\d{4,}$/.test(task ?? "")) throw new InputError("нет --task T-xxxx");
+  const root = arg(argv, "--root") ?? repoRoot(".");
+  const changed = [...new Set(parseChanged(read(arg(argv, "--changed"), "--changed")).map((e) => e.path))];
+  if (!changed.length) throw new InputError("--changed пуст — ветка без изменений или git не ответил");
+  const lockDiff = lines(read(arg(argv, "--lock-diff"), "--lock-diff"));
+  const lane = laneFromArgs(argv); // тот же расчёт, что lane.mjs: стоп-лист, fast-mode, сложность
+  const dir = join(root, "specs", task);
+  const spec = tryRead(join(dir, "spec.md"));
+  const seed = tryRead(join(dir, "seed.md")) ?? "";
+  const lockText = ["tests.lock", ...Array.from({ length: 20 }, (_, i) => `tests-${i + 2}.lock`)].map((n) => tryRead(join(dir, n)) ?? "").join("\n");
+  const lockFiles = lines(lockText);
+
+  const out = [], stops = [];
+  // замок
+  if (lockDiff.length) { out.push(`замок изменён: ${lockDiff.join(", ")}`); stops.push("замок изменён"); }
+  else out.push("замок: ок");
+  // AC ↔ тест
+  const acSrc = spec && acIds(spec).length ? spec : seed;
+  const ids = acIds(acSrc);
+  const testText = lockFiles.map((p) => tryRead(join(root, p)) ?? "").join("\n");
+  const checks = spec ? checksSection(spec) : [];
+  const noTest = ids.filter((n) => {
+    if (new RegExp(`${task} AC-${n}\\b`).test(testText)) return false;
+    return !checks.some((l) => new RegExp(`\\bAC-${n}\\b`).test(l) && /существующ\S*\s+(\S+\s+)?набор/i.test(l));
+  });
+  if (!ids.length) { out.push("AC: в спеке и зерне нет AC-n"); stops.push("нет AC"); }
+  else if (noTest.length) { for (const n of noTest) out.push(`AC-${n} без теста`); stops.push("AC без теста"); }
+  else out.push(`AC ↔ тест: ок (${ids.length})`);
+  // файлы вне спеки — не стоп, строка ревьюеру
+  const text = [spec ?? "", seed, lockText].join("\n");
+  const toks = tokens(text);
+  const outside = changed.filter((p) => !NOT_COUNTED(task, p) && !named(p, text, toks));
+  out.push(outside.length ? `вне спеки: ${outside.join(", ")}` : "вне спеки: нет");
+  // полоса
+  out.push(`полоса ${lane.lane}${lane.reasons.length ? ":" : ""}`, ...lane.reasons.map((r) => `  - ${r.path} — ${r.why}`));
+  if (lane.lane === 2) stops.push("полоса 2 — нужен проверяющий линии");
+  if (lane.lane === 3) stops.push("полоса 3 — нужно «да» владельца линии");
+
+  if (stops.length) return { code: 1, out: [...out, `стоп: ${stops.join("; ")}`].join("\n") };
+  return { code: 0, out: [...out, "полоса 1: ревьюер смотрит смысл"].join("\n") };
+}
+
+// ---------- after-merge ----------
+function afterMergeCmd(argv) {
+  const merged = arg(argv, "--merged-tree"), expected = arg(argv, "--expected-tree");
+  if (!merged || !expected) throw new InputError("нужны --merged-tree и --expected-tree");
+  if (merged === expected) return { code: 0, out: "сверка после слияния: слито то, что проверено" };
+  return { code: 1, out: `сверка после слияния: дерево слитого ${merged} не равно проверенному ${expected} — после проверки менялось` };
+}
+
+/** @returns {{code: number, out: string}} */
+export function main(argv) {
+  const [cmd, ...rest] = argv;
+  try {
+    if (cmd === "seed-form") return seedFormCmd(rest);
+    if (cmd === "pr") return prCmd(rest);
+    if (cmd === "after-merge") return afterMergeCmd(rest);
+    throw new InputError(`команда не знаю: ${cmd ?? "(нет)"} — seed-form, pr, after-merge`);
+  } catch (e) {
+    if (e instanceof InputError) return { code: 2, out: `вход не прочитан: ${e.message}` };
+    throw e;
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const r = main(process.argv.slice(2));
+  console.log(r.out);
+  process.exitCode = r.code;
+}
