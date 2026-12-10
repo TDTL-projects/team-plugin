@@ -8,7 +8,7 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -71,4 +71,7 @@ jobs:
           c=0; echo 'запуск 1234567' | node $ct || c=$?; [ "$c" -eq 1 ]
 
       - name: Бюджет чтения рабочего запуска dedal-dev
-        run: node --test --test-name-pattern='рабочий запуск волны читает' skills/dedal-dev/scripts/test_t1140_split.mjs
+        run: |
+          out=$(node --test-name-pattern='рабочий запуск волны читает' skills/dedal-dev/scripts/test_t1140_split.mjs)
+          echo "$out"
+          echo "$out" | grep -q '^# tests 1$' || { echo "тест бюджета не найден"; exit 1; }
