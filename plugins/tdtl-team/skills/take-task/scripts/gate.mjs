@@ -3,13 +3,13 @@
 // Скрипт только читает файлы: вывод git и стоп-листа ему передаёт вызывающий (внешних команд здесь нет).
 //   node gate.mjs seed-form <файл зерна>
 //   node gate.mjs pr --task T-xxxx --changed <файл> --lock-diff <файл> --stop-list <файл> --repo <репо>
-//                    [--fast-mode <файл>] [--complexity <…>] [--root <корень рабочей копии>]
+//                    [--fast-mode <файл>] [--complexity <…>] [--root <корень рабочей копии; по умолчанию ближайшая вверх папка с .git>]
 //   node gate.mjs after-merge --merged-tree <id> --expected-tree <id>
 // Коды: 0 — чисто; 1 — стоп (или нужен проверяющий, или «да»); 2 — вход не прочитан.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { laneFromArgs, InputError, arg, read, parseChanged } from "./lane.mjs";
+import { laneFromArgs, InputError, arg, read, parseChanged, repoRoot } from "./lane.mjs";
 const tryRead = (path) => { try { return readFileSync(path, "utf8"); } catch { return undefined; } };
 const lines = (text) => text.split("\n").map((l) => l.trim()).filter(Boolean);
 
@@ -74,7 +74,7 @@ function named(path, text, toks) {
 function prCmd(argv) {
   const task = arg(argv, "--task");
   if (!/^T-\d{4,}$/.test(task ?? "")) throw new InputError("нет --task T-xxxx");
-  const root = arg(argv, "--root") ?? ".";
+  const root = arg(argv, "--root") ?? repoRoot(".");
   const changed = [...new Set(parseChanged(read(arg(argv, "--changed"), "--changed")).map((e) => e.path))];
   if (!changed.length) throw new InputError("--changed пуст — ветка без изменений или git не ответил");
   const lockDiff = lines(read(arg(argv, "--lock-diff"), "--lock-diff"));

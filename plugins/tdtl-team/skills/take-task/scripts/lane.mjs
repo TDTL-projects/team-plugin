@@ -6,14 +6,14 @@
 //                 --changed <вывод git diff --name-only> --stop-list <вывод scripts/stop-list.sh> (у team-plugin не нужен)
 //                 [--fast-mode <вывод fast-mode.mjs>] [--risky <файл>]
 //   --changed: лучше `git diff --name-status --no-renames` (статус A — новый файл); принимается и --name-only, и R/C с обоими путями,
-//   пути в кавычках git (\ooo) и с ./ разбираются. --task T-xxxx [--root <папка>, по умолчанию текущая]: замки specs/T-*/tests*.lock —
+//   пути в кавычках git (\ooo) и с ./ разбираются. --task T-xxxx [--root <папка>, по умолчанию корень репозитория — ближайшая вверх папка с .git]: замки specs/T-*/tests*.lock —
 //   файл под замком другой задачи (team-plugin) — полоса 2, даже если ветка вписала его и в свой замок.
 //   --fast-mode обязателен для tradelab-app, --risky — для team-plugin (пустой файл — «ничего не нашёл»): нет флага — код 2.
 //   --risky (team-plugin): добавленные строки диффа с внешними командами, сетью или удалением файлов — их находит вызывающий
 //   своим grep (правило в навыке); файл не пуст — полоса 3, «да» Ерлана по стоп-списку CLAUDE.md team-plugin.
 // Вывод: «полоса N», затем «- <файл или «задача»> — <причина>». Код 0 — ответ; 2 — вход не прочитан (полосу не угадываем).
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Разделы стоп-листов: начало заголовка → полоса. Заголовок — строка без отступа, кончается на «:». */
@@ -110,6 +110,14 @@ function locks(root, task) {
   }
   for (const f of foreign.keys()) own.delete(f);
   return { own, foreign };
+}
+
+/** Корень репозитория: ближайшая вверх от start папка с .git (у worktree .git — файл); нет такой — сама start. */
+export function repoRoot(start) {
+  for (let d = resolve(start); ; d = dirname(d)) {
+    if (existsSync(join(d, ".git"))) return d;
+    if (dirname(d) === d) return resolve(start);
+  }
 }
 
 export function arg(argv, name) {
@@ -223,7 +231,7 @@ export function laneFromArgs(argv) {
     stopList: repo === "team-plugin" ? undefined : sl === undefined ? undefined : read(sl, "--stop-list"),
     fastMode: fm === undefined ? undefined : read(fm, "--fast-mode"),
     risky: arg(argv, "--risky") === undefined ? undefined : read(arg(argv, "--risky"), "--risky"),
-    ...locks(arg(argv, "--root") ?? ".", arg(argv, "--task")),
+    ...locks(arg(argv, "--root") ?? repoRoot("."), arg(argv, "--task")),
   });
 }
 
