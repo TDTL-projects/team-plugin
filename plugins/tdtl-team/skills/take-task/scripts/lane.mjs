@@ -3,7 +3,10 @@
 // 3 («да» владельца линии: секреты, рабочая база, вход и доступ, деньги, отправка наружу). Одни правила для трёх линий.
 // Скрипт только читает файлы-аргументы: вывод git и стоп-листа ему передаёт вызывающий (внешних команд здесь нет).
 //   node lane.mjs --repo <tradelab-app|tl-pm-demo|DocsSystem|team-plugin> --complexity <простая|средняя|сложная>
-//                 --changed <вывод git diff --name-only> [--stop-list <вывод scripts/stop-list.sh>] [--fast-mode <вывод fast-mode.mjs>]
+//                 --changed <вывод git diff --name-only> --stop-list <вывод scripts/stop-list.sh> (у team-plugin не нужен)
+//                 [--fast-mode <вывод fast-mode.mjs>] [--risky <файл>]
+//   --risky (team-plugin): добавленные строки диффа с внешними командами, сетью или удалением файлов — их находит вызывающий
+//   своим grep (правило в навыке); файл не пуст — полоса 3, «да» Ерлана по стоп-списку CLAUDE.md team-plugin.
 // Вывод: «полоса N», затем «- <файл или «задача»> — <причина>». Код 0 — ответ; 2 — вход не прочитан (полосу не угадываем).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -11,7 +14,7 @@ import { fileURLToPath } from "node:url";
 /** Разделы стоп-листов: начало заголовка → полоса. Заголовок — строка без отступа, кончается на «:». */
 const SECTIONS = {
   "tradelab-app": [
-    ["Нужно «да» Ерлана", 3, "секреты — «да» владельца линии"],
+    ["Нужно «да» Ерлана — секреты", 3, "секреты — «да» владельца линии"],
     ["Нужен вердикт проверяющего", 2, "правка проверок — проверяющий линии"],
     ["Без «да»", 1, ""],
   ],
@@ -26,9 +29,9 @@ const SECTIONS = {
 };
 /** Строка «чисто» своего репозитория — стоп-лист прочитан, файлов нет. */
 const CLEAN = {
-  "tradelab-app": "Стоп-список: «да» Ерлана не нужно",
-  "tl-pm-demo": "Стоп-список: «да» Ерлана не нужно",
-  DocsSystem: "Чисто: правок проверок и файлов «да Наиля» нет",
+  "tradelab-app": "Стоп-список: «да» Ерлана не нужно — можно сливать после зелёного CI, ревьюера и демо.",
+  "tl-pm-demo": "Стоп-список: «да» Ерлана не нужно — можно сливать после зелёного CI и ревьюера.",
+  DocsSystem: "Чисто: правок проверок и файлов «да Наиля» нет.",
 };
 const PM_ADDITIVE = "Новая миграция, которая только добавляет";
 
@@ -47,12 +50,12 @@ const TP_RULES = [
 
 class InputError extends Error {}
 
-function arg(argv, name) {
+export function arg(argv, name) {
   const i = argv.indexOf(name);
   return i >= 0 && i + 1 < argv.length ? argv[i + 1] : undefined;
 }
 
-function read(path, name) {
+export function read(path, name) {
   if (!path) throw new InputError(`нет ${name}`);
   try { return readFileSync(path, "utf8"); } catch { throw new InputError(`${name}: файл не прочитан — ${path}`); }
 }
@@ -73,7 +76,7 @@ function stopReasons(repo, text) {
       continue;
     }
     section = null;
-    if (line.startsWith(CLEAN[repo])) { seen = true; continue; }
+    if (line.trim() === CLEAN[repo]) { seen = true; continue; }
     if (!line.trimEnd().endsWith(":")) continue;
     const s = known.find(([head]) => line.startsWith(head));
     if (!s) throw new InputError(`стоп-лист не того вида: раздел «${line.trim()}» не знаю для ${repo}`);
@@ -85,7 +88,7 @@ function stopReasons(repo, text) {
   const base = files.filter((f) => f.section[0] === known[0][0]);
   const additive = repo === "tl-pm-demo" && text.includes(PM_ADDITIVE) && base.length > 0 && base.every((f) => f.path.startsWith("supabase/migrations/"));
   for (const f of files) {
-    if (additive && f.section === base[0].section) { out.push({ lane: 2, path: f.path, why: "миграция только добавляет — вердикт проверяющего (D-0140 п.6)" }); continue; }
+    if (additive && f.section === base[0].section) { out.push({ lane: 2, path: f.path, why: "новая миграция — только ли добавляет, решает проверяющий по scripts/migration_additive.ts (D-0140 п.6)" }); continue; }
     if (f.section[1] > 1) out.push({ lane: f.section[1], path: f.path, why: f.section[2] });
   }
   return out;
@@ -95,7 +98,9 @@ function fastReasons(text) {
   const t = text.trim();
   if (t.startsWith("быстрый можно")) return [];
   if (!t.startsWith("в режим «задача»:")) throw new InputError("вывод fast-mode не того вида");
-  return t.split("\n").slice(1).filter((l) => l.startsWith("- ")).map((l) => {
+  const rows = t.split("\n").slice(1).filter((l) => l.startsWith("- "));
+  if (!rows.length) throw new InputError("вывод fast-mode «в режим «задача»» без файлов");
+  return rows.map((l) => {
     const [path, ...why] = l.slice(2).split(" — ");
     const w = why.join(" — ");
     return { lane: FAST_HARD.includes(w) ? 3 : 2, path, why: `fast-mode: ${w}` };
@@ -112,10 +117,14 @@ function pathReasons(changed) {
 }
 
 /** Полоса по входам (тексты, не пути). Бросает InputError на непонятном входе. */
-export function lane({ repo, complexity, changed, stopList, fastMode }) {
+export function lane({ repo, complexity, changed, stopList, fastMode, risky }) {
   if (!(repo in SECTIONS) && repo !== "team-plugin") throw new InputError(`репозиторий не знаю: ${repo}`);
   const reasons = [];
-  if (repo === "team-plugin") reasons.push(...pathReasons(changed));
+  if (repo === "team-plugin") {
+    if (!changed.trim()) throw new InputError("--changed пуст — ветка без изменений или git не ответил");
+    reasons.push(...pathReasons(changed));
+    if (risky !== undefined && risky.trim()) reasons.push({ lane: 3, path: "дифф", why: "скрипт с внешними командами, сетью или удалением файлов — «да» Ерлана" });
+  }
   else {
     if (stopList === undefined) throw new InputError("нет --stop-list");
     if (!stopList.trim()) throw new InputError("стоп-лист пуст");
@@ -143,6 +152,7 @@ export function laneFromArgs(argv) {
     changed,
     stopList: repo === "team-plugin" ? undefined : sl === undefined ? undefined : read(sl, "--stop-list"),
     fastMode: fm === undefined ? undefined : read(fm, "--fast-mode"),
+    risky: arg(argv, "--risky") === undefined ? undefined : read(arg(argv, "--risky"), "--risky"),
   });
 }
 

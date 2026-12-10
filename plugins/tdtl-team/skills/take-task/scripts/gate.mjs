@@ -9,16 +9,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { laneFromArgs, InputError } from "./lane.mjs";
-
-function arg(argv, name) {
-  const i = argv.indexOf(name);
-  return i >= 0 && i + 1 < argv.length ? argv[i + 1] : undefined;
-}
-function read(path, name) {
-  if (!path) throw new InputError(`нет ${name}`);
-  try { return readFileSync(path, "utf8"); } catch { throw new InputError(`${name}: файл не прочитан — ${path}`); }
-}
+import { laneFromArgs, InputError, arg, read } from "./lane.mjs";
 const tryRead = (path) => { try { return readFileSync(path, "utf8"); } catch { return undefined; } };
 const lines = (text) => text.split("\n").map((l) => l.trim()).filter(Boolean);
 
@@ -26,12 +17,13 @@ const lines = (text) => text.split("\n").map((l) => l.trim()).filter(Boolean);
 const COMMON = ["Репозиторий", "Техпроект", "Меняет базу", "Правки проверок", "Спека", "Приёмка"];
 
 /** Пропущенные строки раздела «Для разработки (Дедал|Хугин)»; null — раздела нет. */
-export function seedForm(text) {
+export function seedForm(raw) {
+  const text = raw.replace(/\r/g, "");
   const m = text.match(/^## Для разработки \((Дедал|Хугин)\)[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
   if (!m) return null;
   const have = new Map();
   for (const l of m[2].split("\n")) {
-    const x = l.match(/^\s*-\s*([^:]+?)\s*:(.*)$/);
+    const x = l.replace(/[*`«»"]/g, "").match(/^\s*-\s*([^:]+?)\s*:(.*)$/);
     if (x && x[2].trim()) have.set(x[1].trim(), x[2].trim());
   }
   const need = [...COMMON];
@@ -51,13 +43,19 @@ function seedFormCmd(argv) {
 // ---------- pr ----------
 const NOT_COUNTED = (task, p) => p.startsWith(`specs/${task}/`) || p === "plugins/tdtl-team/.claude-plugin/plugin.json";
 
-/** Номера AC из текста спеки или зерна. */
-const acIds = (text) => [...new Set([...text.matchAll(/\bAC-(\d+)\b/g)].map((m) => Number(m[1])))].sort((a, b) => a - b);
+/** Раздел «## <имя>» текста; нет раздела — undefined. */
+function section(text, name) {
+  const m = text.match(new RegExp(`^## ${name}[^\\n]*\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, "m"));
+  return m ? m[1] : undefined;
+}
+
+/** Номера AC из раздела «Готово, когда» (нет раздела — из всего текста). */
+const acIds = (text) => allAc(section(text, "Готово, когда") ?? text);
+const allAc = (text) => [...new Set([...text.matchAll(/\bAC-(\d+)\b/g)].map((m) => Number(m[1])))].sort((a, b) => a - b);
 
 /** Строки раздела «Проверки» спеки. */
 function checksSection(spec) {
-  const m = spec.match(/^## Проверки[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
-  return m ? m[1].split("\n") : [];
+  return (section(spec, "Проверки") ?? "").split("\n");
 }
 
 /** Слова текста, похожие на пути: для сверки «названа папка-предок». */
@@ -69,7 +67,7 @@ function tokens(text) {
 function named(path, text, toks) {
   if (text.includes(path)) return true;
   const parts = path.split("/");
-  for (let i = parts.length - 1; i > 0; i--) if (toks.has(parts.slice(0, i).join("/"))) return true;
+  for (let i = parts.length - 1; i > 1; i--) if (toks.has(parts.slice(0, i).join("/"))) return true;
   return false;
 }
 
@@ -78,6 +76,7 @@ function prCmd(argv) {
   if (!/^T-\d{4,}$/.test(task ?? "")) throw new InputError("нет --task T-xxxx");
   const root = arg(argv, "--root") ?? ".";
   const changed = lines(read(arg(argv, "--changed"), "--changed"));
+  if (!changed.length) throw new InputError("--changed пуст — ветка без изменений или git не ответил");
   const lockDiff = lines(read(arg(argv, "--lock-diff"), "--lock-diff"));
   const lane = laneFromArgs(argv); // тот же расчёт, что lane.mjs: стоп-лист, fast-mode, сложность
   const dir = join(root, "specs", task);
@@ -97,7 +96,7 @@ function prCmd(argv) {
   const checks = spec ? checksSection(spec) : [];
   const noTest = ids.filter((n) => {
     if (new RegExp(`${task} AC-${n}\\b`).test(testText)) return false;
-    return !checks.some((l) => new RegExp(`\\bAC-${n}\\b`).test(l) && /существующ/i.test(l));
+    return !checks.some((l) => new RegExp(`\\bAC-${n}\\b`).test(l) && /существующ\S*\s+(\S+\s+)?набор/i.test(l));
   });
   if (!ids.length) { out.push("AC: в спеке и зерне нет AC-n"); stops.push("нет AC"); }
   else if (noTest.length) { for (const n of noTest) out.push(`AC-${n} без теста`); stops.push("AC без теста"); }
