@@ -6,12 +6,13 @@
 //                 --changed <вывод git diff --name-only> --stop-list <вывод scripts/stop-list.sh> (у team-plugin не нужен)
 //                 [--fast-mode <вывод fast-mode.mjs>] [--risky <файл>]
 //   --changed: лучше `git diff --name-status --no-renames` (статус A — новый файл); принимается и --name-only, и R/C с обоими путями,
-//   пути в кавычках git (\ooo) и с ./ разбираются. --task T-xxxx [--root <папка>]: свои замки specs/T-xxxx/tests*.lock — не «чужой».
+//   пути в кавычках git (\ooo) и с ./ разбираются. --task T-xxxx [--root <папка>, по умолчанию текущая]: замки specs/T-*/tests*.lock —
+//   файл под замком другой задачи (team-plugin) — полоса 2, даже если ветка вписала его и в свой замок.
 //   --fast-mode обязателен для tradelab-app, --risky — для team-plugin (пустой файл — «ничего не нашёл»): нет флага — код 2.
 //   --risky (team-plugin): добавленные строки диффа с внешними командами, сетью или удалением файлов — их находит вызывающий
 //   своим grep (правило в навыке); файл не пуст — полоса 3, «да» Ерлана по стоп-списку CLAUDE.md team-plugin.
 // Вывод: «полоса N», затем «- <файл или «задача»> — <причина>». Код 0 — ответ; 2 — вход не прочитан (полосу не угадываем).
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -48,7 +49,7 @@ const TP_RULES = [
   [/^plugins\/tdtl-team\/hooks\//, 3, "хуки — «да» Ерлана"],
   [/(^|\/)(settings\.json|\.mcp\.json|marketplace\.json)$/, 3, "настройки — «да» Ерлана"],
   [/^plugins\/tdtl-team\/skills\/take-task\//, 2, "take-task — правка проверок, проверяющий линии"],
-  [/^plugins\/tdtl-team\/agents\/(reviewer|spec-tests|dev-checker)\.md$/, 2, "ревьюер, тесты до кода, проверяющий — правка проверок, проверяющий линии"],
+  [/^plugins\/tdtl-team\/agents\/(reviewer|spec-tests|dev-checker|dev-tester)\.md$/, 2, "ревьюер, тесты до кода, проверяющий, тестировщик — правка проверок, проверяющий линии"],
   [/^plugins\/tdtl-team\/skills\/dedal-dev\/scripts\//, 2, "сторожа и тесты dedal-dev — правка проверок, проверяющий линии"],
   [/^CLAUDE\.md$/, 2, "правила репозитория — правка проверок, проверяющий линии"],
 ];
@@ -90,17 +91,25 @@ export function parseChanged(text) {
   return out;
 }
 
-/** Файлы своих замков задачи (specs/T-xxxx/tests*.lock) — пути замков и тестов в них. */
-function ownLocks(root, task) {
-  const own = new Set();
-  if (!task) return own;
-  for (const name of ["tests.lock", ...Array.from({ length: 20 }, (_, i) => `tests-${i + 2}.lock`)]) {
-    let t;
-    try { t = readFileSync(join(root, "specs", task, name), "utf8"); } catch { continue; }
-    own.add(`specs/${task}/${name}`);
-    for (const l of t.split("\n")) if (l.trim()) own.add(l.trim());
+/** Замки под <root>/specs: own — свои (пути замков и файлов в них), foreign — файл → задача чужого замка.
+ *  Файл, который стоит и в чужом замке, своим не считается: ветка может вписать чужой файл в свой новый замок. */
+function locks(root, task) {
+  const own = new Set(), foreign = new Map();
+  let dirs = [];
+  try { dirs = readdirSync(join(root, "specs")).filter((d) => /^T-\d+$/.test(d)); } catch { /* нет specs — замков нет */ }
+  for (const t of dirs) {
+    let names = [];
+    try { names = readdirSync(join(root, "specs", t)).filter((n) => /^tests(-\d+)?\.lock$/.test(n)); } catch { continue; }
+    for (const name of names) {
+      let text;
+      try { text = readFileSync(join(root, "specs", t, name), "utf8"); } catch { continue; }
+      const files = text.replace(/\r/g, "").split("\n").map((l) => l.trim()).filter(Boolean);
+      if (t === task) { own.add(`specs/${t}/${name}`); files.forEach((f) => own.add(f)); }
+      else files.forEach((f) => { if (!foreign.has(f)) foreign.set(f, t); });
+    }
   }
-  return own;
+  for (const f of foreign.keys()) own.delete(f);
+  return { own, foreign };
 }
 
 export function arg(argv, name) {
@@ -163,11 +172,12 @@ function fastReasons(text) {
 const TP_LOCK = /^specs\/(T-\d+)\/tests[^/]*\.lock$/;
 const TP_TEST = /^plugins\/tdtl-team\/(skills\/[^/]+\/scripts|hooks)\/(.*\/)?test_[^/]*$/;
 
-function pathReasons(entries, own) {
+function pathReasons(entries, { own, foreign }) {
   const out = [];
   for (const { status, path } of entries) {
     const r = TP_RULES.find(([re]) => re.test(path));
     if (r) { out.push({ lane: r[1], path, why: r[2] }); continue; }
+    if (foreign.has(path)) { out.push({ lane: 2, path, why: `под замком другой задачи (${foreign.get(path)}) — проверяющий линии` }); continue; }
     if (TP_LOCK.test(path) && !own.has(path)) { out.push({ lane: 2, path, why: "чужой замок тестов — проверяющий линии" }); continue; }
     if (TP_TEST.test(path) && status !== "A" && !own.has(path)) out.push({ lane: 2, path, why: "тест прежней задачи — проверяющий линии" });
   }
@@ -175,13 +185,13 @@ function pathReasons(entries, own) {
 }
 
 /** Полоса по входам (тексты, не пути). Бросает InputError на непонятном входе. */
-export function lane({ repo, complexity, changed, stopList, fastMode, risky, own = new Set() }) {
+export function lane({ repo, complexity, changed, stopList, fastMode, risky, own = new Set(), foreign = new Map() }) {
   if (!Object.hasOwn(SECTIONS, repo ?? "") && repo !== "team-plugin") throw new InputError(`репозиторий не знаю: ${repo}`);
   const reasons = [];
   if (repo === "team-plugin") {
     if (!changed.trim()) throw new InputError("--changed пуст — ветка без изменений или git не ответил");
     if (risky === undefined) throw new InputError("нет --risky (team-plugin): файл с найденными grep строками, пустой — ничего не найдено");
-    reasons.push(...pathReasons(parseChanged(changed), own));
+    reasons.push(...pathReasons(parseChanged(changed), { own, foreign }));
     if (risky.trim()) reasons.push({ lane: 3, path: "дифф", why: "скрипт с внешними командами, сетью или удалением файлов — «да» Ерлана" });
   }
   else {
@@ -213,7 +223,7 @@ export function laneFromArgs(argv) {
     stopList: repo === "team-plugin" ? undefined : sl === undefined ? undefined : read(sl, "--stop-list"),
     fastMode: fm === undefined ? undefined : read(fm, "--fast-mode"),
     risky: arg(argv, "--risky") === undefined ? undefined : read(arg(argv, "--risky"), "--risky"),
-    own: ownLocks(arg(argv, "--root") ?? ".", arg(argv, "--task")),
+    ...locks(arg(argv, "--root") ?? ".", arg(argv, "--task")),
   });
 }
 
