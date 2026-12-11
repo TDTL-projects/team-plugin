@@ -11,7 +11,7 @@
 - Бюджет чтения `take-task` (`test_t1311_take_task.mjs`): «всегда» (SKILL.md + steps.md) ≤ 57 000 байт, весь навык ≤ 75 500 — потолки не поднимаем.
 
 ## Файлы
-`plugins/tdtl-team/skills/asterion/SKILL.md`, `plugins/tdtl-team/skills/asterion/1-tech-and-seeds.md`, `plugins/tdtl-team/skills/asterion/3-after-merge.md`, `plugins/tdtl-team/skills/asterion/4-acceptance.md`, `plugins/tdtl-team/skills/asterion/5-human-pr.md`, `plugins/tdtl-team/skills/asterion/7-questions.md`, `plugins/tdtl-team/skills/asterion/8-evening.md`; `plugins/tdtl-team/skills/munin/SKILL.md`, `plugins/tdtl-team/skills/munin/1-tech-and-seeds.md`, `plugins/tdtl-team/skills/munin/3-after-merge.md`, `plugins/tdtl-team/skills/munin/4-acceptance.md`; `plugins/tdtl-team/skills/take-task/SKILL.md`, `plugins/tdtl-team/skills/take-task/steps.md`, `plugins/tdtl-team/skills/take-task/stop.md`, `plugins/tdtl-team/skills/take-task/schedule.md`; тест `plugins/tdtl-team/skills/take-task/scripts/test_t1350_record_kinds.mjs`.
+`plugins/tdtl-team/skills/asterion/SKILL.md`, `plugins/tdtl-team/skills/asterion/1-tech-and-seeds.md`, `plugins/tdtl-team/skills/asterion/3-after-merge.md`, `plugins/tdtl-team/skills/asterion/4-acceptance.md`, `plugins/tdtl-team/skills/asterion/5-human-pr.md`, `plugins/tdtl-team/skills/asterion/7-questions.md`, `plugins/tdtl-team/skills/asterion/8-evening.md`; `plugins/tdtl-team/skills/munin/SKILL.md`, `plugins/tdtl-team/skills/munin/1-tech-and-seeds.md`, `plugins/tdtl-team/skills/munin/3-after-merge.md`, `plugins/tdtl-team/skills/munin/4-acceptance.md`, `plugins/tdtl-team/skills/munin/6-schedule.md`; `plugins/tdtl-team/skills/take-task/SKILL.md`, `plugins/tdtl-team/skills/take-task/steps.md`, `plugins/tdtl-team/skills/take-task/stop.md`, `plugins/tdtl-team/skills/take-task/schedule.md`; тесты `plugins/tdtl-team/skills/take-task/scripts/test_t1350_record_kinds.mjs`, `plugins/tdtl-team/skills/take-task/scripts/test_t1350_record_kinds_2.mjs`.
 
 ## Таблица: где запись → вид
 Строки — по `main` до правки (3feae72 + версия 0.17.80). «Табл.» — вид в таблице меток: та же метка в разделах навыка — тот же вид, если раздел не назвал другой (так сказано над таблицей).
@@ -37,7 +37,7 @@
 | 1-tech-and-seeds.md:69 | по каждой задаче (`add_worklog`): «готово / не готово (версия N)» | вердикт |
 | 1-tech-and-seeds.md:70 | сводка по пачке в задачу плана | вердикт |
 | 3-after-merge.md:9 | «после слияния PR #N — расхождение, вернул на доделку» | доделка |
-| 3-after-merge.md:23 | «полный прогон красный — …» в задаче, возвращённой на доделку | доделка |
+| 3-after-merge.md:23 | «полный прогон красный — …» в задаче, возвращённой на доделку | доделка; повторная запись по виновнику, который уже на доделке, — вердикт |
 | 4-acceptance.md:6 | шесть знаков хеша коммита приёмки | ход |
 | 4-acceptance.md:10 | «полный прогон запущен» | ход |
 | 4-acceptance.md:15 | отчёт приёмки (п.5–6, «приёмка — …») | вердикт |
@@ -55,7 +55,8 @@
 | SKILL.md:44–45 (табл.) | «приёмка — …», «PR #N проверил и слил» | вердикт |
 | SKILL.md:46 (табл.) | «Наилю отправлено — …» | итог |
 | 1-tech-and-seeds.md:56–57 | по каждой задаче (`add_worklog`); сводка по пачке | вердикт |
-| 3-after-merge.md:9, :23 | «после слияния — расхождение, вернул на доделку»; «полный прогон красный» у виновника | доделка |
+| 3-after-merge.md:9, :23 | «после слияния — расхождение, вернул на доделку»; «полный прогон красный» у виновника | доделка; повторная запись по виновнику на доделке — вердикт |
+| 6-schedule.md:8 | «PR #N слил Мунин: Паровозу среда не дала» | вердикт |
 | 4-acceptance.md:6, :10 | хеш коммита приёмки; «полный прогон запущен» | ход |
 | 4-acceptance.md:15 | отчёт приёмки | вердикт |
 
@@ -90,9 +91,9 @@
 2. **«откат решения по Q-…»** — «решение» (альтернатива: «доделка» — но доделку ставит только следующая запись «нужны правки» или комментарий «доделка»).
 3. **«не ясно, Ерлану / Даниилу — Q-…»** — «вопрос» без `waiting` (вопрос сам идёт задачей «Ответить на Q-…»; `waiting` не добавляли — это уже не только вид). (Альтернатива — «ход».) У Дедала с остановкой «ждёт Астериона» любая запись Астериона — ответ (`asterionReplies`), вид на это не влияет.
 4. **«после слияния PR #N — полоса 1, сверки нет»** — «вердикт» (альтернатива — «ход»).
-5. **«полный прогон красный — …»** — «вердикт»; у задачи, которую возвращаешь на доделку (3-after-merge.md:23), и «после слияния — расхождение, вернул на доделку» (3-after-merge.md:9) — «доделка»: по виду «доделка» диспетчер считает слитую задачу «На проверке» снова не слитой (`mainDone`, T-1031), это и есть возврат. Прочие случаи (среда, база снята дважды, неустойчивый тест, виновник не найден) — «вердикт» (альтернатива — «итог»).
+5. **«полный прогон красный — …»** — «вердикт»; у задачи, которую возвращаешь на доделку (3-after-merge.md:23), и «после слияния — расхождение, вернул на доделку» (3-after-merge.md:9) — «доделка»: по виду «доделка» диспетчер считает слитую задачу «На проверке» снова не слитой (`mainDone`, T-1031), это и есть возврат. Повторная запись по виновнику, который уже на доделке (новый красный прогон до слияния доделки), — «вердикт», не «доделка»: иначе доделка, слитая до разбора прогона, снова стала бы «не слитой» (ревьюер, круг 1). Прочие случаи (среда, база снята дважды, неустойчивый тест, виновник не найден) — «вердикт» (альтернатива — «итог»).
 6. **«вечерняя проверка нужна / не нужна»** — «решение» (узел T-0712 — «журнал решений»; в тексте уже есть «почему»). (Альтернатива — «ход» и «итог».) «Почему» остаётся в тексте записи, как было: поле `why` не вводили.
-7. **«PR #N проверил и слил»** — «вердикт» (альтернатива — «итог»).
+7. **«PR #N проверил и слил»** и **«PR #N слил Мунин: Паровозу среда не дала»** (munin/6-schedule.md) — «вердикт» (альтернатива — «итог»).
 8. **«Ерлану отправлено» / «Наилю отправлено»** — «итог» (альтернатива — «ход»). Довод: по этой отметке следующий запуск решает, слать ли снова; «ход» не виден в «главном» журнале `get_task` — сводка ушла бы второй раз.
 9. **«Конвейер: правка проверок вне зерна»** — «итог» (альтернатива — «ход» или «решение»): проверяющий ищет её в журнале, «ход» в «главном» не виден.
 10. **«gate: полоса N»** и **«gate pull: … ревьюер не нужен»** — «ход» (проверки по таблице; альтернатива — «итог»).
@@ -105,3 +106,4 @@
 - AC-3: записи вне таблиц (список выше) называют вид — первый «вид «…»» после места записи в той же строке.
 - AC-4: каждая строка с `add_worklog` в трёх навыках называет вид; «запись без вида» нет; других видов, кроме таблицы, нет.
 На старом коде все четыре красные.
+- AC-5, AC-6 (`test_t1350_record_kinds_2.mjs`, замок `specs/T-1350/tests-2.lock`; ревьюер, круг 1): «PR #N слил Мунин: …» с видом «вердикт»; у виновника первая запись возврата — «доделка», повторная — «вердикт».
