@@ -30,7 +30,8 @@ export function seedForm(raw) {
   }
   const need = [...COMMON];
   const tech = have.get("Техпроект");
-  if (tech && /^нет(?!\p{L})/iu.test(tech)) need.push("Затрагивает", "Чем проверяется");
+  // Хугин (ТД+XP) — раздел всегда полный, и в волне (навык dedal).
+  if (m[1] === "Хугин" || (tech && /^нет(?!\p{L})/iu.test(tech))) need.push("Затрагивает", "Чем проверяется");
   else if (tech && tech.startsWith("docs/waves/")) need.push("Порядок");
   return need.filter((n) => !have.has(n));
 }
