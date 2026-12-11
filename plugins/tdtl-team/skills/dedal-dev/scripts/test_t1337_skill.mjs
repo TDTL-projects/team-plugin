@@ -1,0 +1,31 @@
+// node --test plugins/tdtl-team/skills/dedal-dev/scripts/test_t1337_skill.mjs
+// T-1337: «На проверке» Дедал сам не ставит — пока PR открыт, задача «В работе» или «Ожидание»; «На проверке» ставит трекер по слиянию.
+// Правило — одно место (dedal-dev/tracker.md), остальные файлы навыка и агенты dev-* не велят ставить или возвращать «На проверке».
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+const dir = join(dirname(fileURLToPath(import.meta.url)), "..");
+const agents = join(dir, "..", "..", "agents");
+const files = [
+  ...readdirSync(dir).filter((f) => f.endsWith(".md")).map((f) => join(dir, f)),
+  ...readdirSync(agents).filter((f) => f.startsWith("dev-") && f.endsWith(".md")).map((f) => join(agents, f)),
+];
+
+test("правило «Статус, пока PR открыт» — в tracker.md", () => {
+  assert.match(readFileSync(join(dir, "tracker.md"), "utf8"),
+    /^- \*\*Статус, пока PR открыт\*\* \(T-1337\): «В работе» или «Ожидание» с тем, чего ждёшь \(CI, «да», вердикт\); «На проверке» сам не ставишь[^\n]*ставит трекер по слиянию/m);
+});
+
+test("нигде в навыке и dev-* не велено ставить, держать или возвращать «На проверке»", () => {
+  const bad = /(остаётся|верни|ставь|поставь|переведи в|переводишь в) «На проверке»/;
+  const hits = files.filter((f) => bad.test(readFileSync(f, "utf8")));
+  assert.deepEqual(hits, []);
+});
+
+test("«Слить не дали» ссылается на правило, а не задаёт статус сам", () => {
+  const m = readFileSync(join(dir, "merge.md"), "utf8");
+  assert.match(m, /задаче \*\*не\*\* «Ожидание» — она «В работе» \(`tracker\.md`, «Статус, пока PR открыт»\)/);
+});
