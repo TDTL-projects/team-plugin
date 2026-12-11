@@ -2,7 +2,8 @@
 // Навык dedal-dev (T-0871): у каждого коммита ветки задачи — подпись модели, на которой его сделала роль
 // («Co-Authored-By: Claude <модель> <noreply@anthropic.com>»). У T-0861 и T-0853 подписей не было — модель исполнителя не доказать.
 //   git -C <worktree> log --format='%H%x00%B%x1e' origin/<база>..HEAD | node check-commits.mjs
-// Код 0 — все подписаны; 1 — печатает коммиты без подписи (роль дописывает подпись, содержимое не меняя). Без сети, без внешних команд.
+// Только сообщает, код 0 (T-1365 Х1): без подписи — строка со списком коммитов в журнал; подпись — учёт, историю ради неё не переписываем,
+// модель роли — в run-usage. Без сети, без внешних команд.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -19,8 +20,8 @@ export function unsigned(log) {
 export function main(input) {
   const bad = unsigned(input);
   if (!bad.length) { console.log("все коммиты с подписью модели"); return 0; }
-  console.log(`без подписи модели: ${bad.map((s) => s.slice(0, 8)).join(", ")} — роль дописывает «Co-Authored-By: Claude <модель> <noreply@anthropic.com>»`);
-  return 1;
+  console.log(`без подписи модели: ${bad.map((s) => s.slice(0, 8)).join(", ")} — учёт, историю не переписываем; модель роли — в run-usage`);
+  return 0;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exit(main(readFileSync(0, "utf8")));

@@ -86,13 +86,13 @@ test("подпись модели: каждый коммит ветки — с C
   assert.deepEqual(unsigned(""), [], "нет коммитов — нечего проверять");
 });
 
-test("check-commits: код 0 — все подписаны; 1 — есть без подписи (печатает их)", () => {
+test("check-commits: код 0 всегда; без подписи — печатает их (учёт)", () => {
   const out = [];
   const log = console.log;
   console.log = (x) => out.push(String(x));
   try {
     assert.equal(commitsMain(LOG([["aaaaaaa1", "x\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"]])), 0);
-    assert.equal(commitsMain(LOG([["ccccccc3", "x"]])), 1);
+    assert.equal(commitsMain(LOG([["ccccccc3", "x"]])), 0);   // T-1365 Х1: только сообщает
   } finally { console.log = log; }
   assert.match(out.join("\n"), /ccccccc3/);
 });
