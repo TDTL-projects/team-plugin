@@ -1,0 +1,61 @@
+# T-1307: версию плагина поднимает слияние, а не PR задачи — PR больше не спорят за строку version в plugin.json.
+# Claude Code обновляет плагин у людей, только когда меняется version (сначала plugin.json, потом запись маркетплейса):
+# code.claude.com/docs/en/plugins/loading, «Versions and updates».
+# Push в main изменил файлы plugins/tdtl-team/** (кроме самого plugin.json), а version в этом push не выросла —
+# +1 к последней цифре версии на голове main, коммит от github-actions[bot] с GITHUB_TOKEN (секрет не нужен).
+# От цикла: push с GITHUB_TOKEN не запускает workflow; ещё и условие на автора ниже.
+name: Версия плагина
+
+on:
+  push:
+    branches: [main]
+    paths: ['plugins/tdtl-team/**']
+
+concurrency:
+  group: plugin-version
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  bump:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Поднять версию, если её не подняли
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          F=plugins/tdtl-team/.claude-plugin/plugin.json
+          ver() { git show "$1:$F" | node -e 'let s="";process.stdin.on("data",(d)=>(s+=d)).on("end",()=>console.log(JSON.parse(s).version))'; }
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then echo "прежнего коммита нет ($BEFORE) — пропуск"; exit 0; fi
+          changed=$(git diff --name-only "$BEFORE" "$AFTER" -- plugins/tdtl-team | grep -vxF "$F" || true)
+          if [ -z "$changed" ]; then echo "кроме plugin.json ничего не менялось — пропуск"; exit 0; fi
+          old=$(ver "$BEFORE"); new=$(ver "$AFTER")
+          if node -e 'const [a,b]=process.argv.slice(1).map((v)=>v.split(".").map(Number));for(let i=0;i<3;i++){if(b[i]!==a[i])process.exit(b[i]>a[i]?0:1)}process.exit(1)' "$old" "$new"; then
+            echo "версию уже подняли в PR: $old → $new — пропуск"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            cur=$(ver HEAD)
+            next=$(node -e 'const v=process.argv[1].split(".").map(Number);if(v.length!==3||v.some(isNaN))process.exit(1);v[2]++;console.log(v.join("."))' "$cur")
+            sed -i -E "s/(\"version\": *\")${cur//./\\.}\"/\1${next}\"/" "$F"
+            [ "$(node -p "require('./$F').version")" = "$next" ] || { echo "версия в $F не заменилась"; exit 1; }
+            git commit -q -m "Версия плагина $next (после ${AFTER:0:7})" -- "$F"
+            if git push -q origin HEAD:main; then echo "версия: $cur → $next"; exit 0; fi
+            echo "main ушёл вперёд — повтор $i"
+          done
+          echo "не удалось запушить версию"; exit 1
