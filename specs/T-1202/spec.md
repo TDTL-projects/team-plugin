@@ -21,9 +21,12 @@
 - AC-5: `golem/SKILL.md` — повтор по строке «Голем: …»: шаги из своего листа (автор Голем), находка — в известные, не нашлась — строка в «проход начат».
 - AC-6: `task.md` п.12 — тестировщик до метки; п.14 — лист тестировщика в условиях слияния; урок в `docs/tester/rubric.md` по пропущенной им находке Голема.
 
+## Файлы
+`plugins/tdtl-team/agents/spec-tests.md`, `plugins/tdtl-team/skills/dedal-dev/task.md`, `plugins/tdtl-team/skills/dedal-dev/fast.md`, `plugins/tdtl-team/skills/dedal-dev/start.md`, `plugins/tdtl-team/skills/golem/SKILL.md`; тест `plugins/tdtl-team/skills/dedal-dev/scripts/test_t1202_skill.mjs` (новый), замок `specs/T-1202/tests.lock`.
+
 ## Проверки
 - AC-1…AC-6 — `plugins/tdtl-team/skills/dedal-dev/scripts/test_t1202_skill.mjs` (тексты; до правки красные).
-- Бюджет чтения — прежний `dedal-dev/scripts/test_t1140_split.mjs`, потолки не меняются (волна 80 000, задача 86 500, быстрый 72 500).
+- Бюджет чтения — прежний `dedal-dev/scripts/test_t1140_split.mjs`, потолки не меняются: волна 77 916 из 80 000 (было 77 828), задача 85 275 из 86 500 (было 84 085), быстрый 71 169 из 72 500 (было 70 238).
 - Прежние проверки не меняются: ни одно утверждение прежних тестов не правится.
 
 ## Почему проверка не слабее
