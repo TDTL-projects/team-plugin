@@ -39,7 +39,7 @@ test("T-1208 AC-1: golem-sheet.md — раздел «Зов Голема (D-0146
   assert.match(z, /на каждое слияние не зовёшь/);
   assert.match(z, /30 минут/);
   assert.match(z, /`sleep`/);
-  assert.match(z, /вида «ход»[^\n]*«Дедал: зов Голема после <ЧЧ:ММ/);
+  assert.match(z, /не запись вида «ход»[^\n]*ожидание[^\n]*а комментарий \(`add_comment`\) в задаче приёмки «Дедал: зов Голема после <ЧЧ:ММ/);
   assert.match(z, /в первом запуске после срока/);
   assert.match(z, /не в узле волны/);
   const m = section(g, "Метка и повтор");
@@ -104,4 +104,18 @@ test("T-1208 AC-6: таблица ядра — зов Голема у golem-shee
   assert.match(comments, /«Голем, пройди T-…»/);
   const readme = read(join(repo, "README.md")).split("\n").find((l) => l.startsWith("| `golem`")) ?? "";
   assert.match(readme, /по просьбе человека или Дедала \(D-0131, D-0146\)/);
+});
+
+// Круг ревьюера 1 (замок tests-2.lock): просьба Дедала — только TradeLab; отметка отложенного зова — комментарий без вида.
+test("T-1208 AC-7: golem — просьба Дедала только по P-01 или части T-0894; по СЭД — «не беру»", () => {
+  const w = section(read(join(skills, "golem", "SKILL.md")), "Когда идёшь");
+  assert.match(w, /участник «Дедал» \(D-0146\) — автор ровно «Дедал», только по задаче проекта P-01 или части T-0894/);
+  assert.match(w, /«не беру — по СЭД и вне TradeLab просит человек из списка»/);
+});
+
+test("T-1208 AC-8: отметка отложенного зова — комментарий; start.md ищет отметку; record-kinds — среди комментариев", () => {
+  assert.match(read(join(dd, "start.md")), /зова после отметки нет — зов/);
+  const kinds = read(join(skills, "how-we-work", "record-kinds.md"));
+  const comments = kinds.split("\n").find((l) => l.includes("**Это комментарии (`add_comment`)")) ?? "";
+  assert.match(comments, /«Дедал: зов Голема после …»/);
 });
