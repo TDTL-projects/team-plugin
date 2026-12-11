@@ -12,7 +12,7 @@
 4. **Срок запуска Дедалу** — `start.md` п.1: срока у запуска нет — одна задача, не торопишься; держит только «Занятость» — запись не реже 90 минут. Диспетчер (`tl-pm-demo`) не меняется (функции трекера — «да» Ерлана): правка описана в итоге задачи.
 5. **Бюджет**: потолки `test_t1140_split.mjs` не поднимаются. Чтобы новое влезло в быстрый режим, ужат `fast.md`: шапка — общая строка файлов по случаю; п.1 — первое предложение ссылкой на `start.md` п.5 (там то же самое).
 
-Файлы: `plugins/tdtl-team/agents/{dev-executor,dev-tester,golem,reviewer,spec-tests}.md`, `plugins/tdtl-team/skills/dedal-dev/{roles,start,tracker,fast}.md`, `plugins/tdtl-team/skills/how-we-work/record-kinds.md`, `plugins/tdtl-team/skills/golem/SKILL.md`.
+Файлы: `plugins/tdtl-team/agents/dev-executor.md`, `plugins/tdtl-team/agents/dev-tester.md`, `plugins/tdtl-team/agents/golem.md`, `plugins/tdtl-team/agents/reviewer.md`, `plugins/tdtl-team/agents/spec-tests.md`, `plugins/tdtl-team/skills/dedal-dev/roles.md`, `plugins/tdtl-team/skills/dedal-dev/start.md`, `plugins/tdtl-team/skills/dedal-dev/tracker.md`, `plugins/tdtl-team/skills/dedal-dev/fast.md`, `plugins/tdtl-team/skills/how-we-work/record-kinds.md`, `plugins/tdtl-team/skills/golem/SKILL.md`.
 
 Не меняются: `dev-checker`, навыки `asterion` и `munin`, `take-task`, диспетчер и функции трекера, ключи и вердикты, стоп-список, тесты и замки прежних задач, версия `plugin.json`.
 
@@ -30,5 +30,5 @@
 
 ## Проверки
 - AC-1…AC-4 → `plugins/tdtl-team/skills/dedal-dev/scripts/test_t1313_signals.mjs` (замок `specs/T-1313/tests.lock`); на прежнем коде красные все.
-- AC-5 → существующий `test_t1140_split.mjs`.
+- AC-5 → доказывает существующий набор: `test_t1140_split.mjs` (потолки не меняются).
 - Прежние тесты под чужими замками (`fast.md`, `roles.md`, `start.md`, `golem`) не меняются и остаются зелёными.
