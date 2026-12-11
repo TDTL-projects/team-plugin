@@ -134,7 +134,7 @@ function afterMergeCmd(argv) {
 export function frames(review) {
   const out = new Set();
   for (const l of review.replace(/\r/g, "").split("\n")) {
-    if (/^[\s#*_«-]*мелочи(?!\p{L})/iu.test(l)) break;
+    if (/^[\s#*_«\d.-]*мелочи(?!\p{L})/iu.test(l)) break;
     const m = l.match(/править только(.*)$/iu);
     if (!m) continue;
     const tail = m[1].split(/\s[—–]\s|;/)[0];
@@ -149,12 +149,17 @@ export function frames(review) {
 function frameCmd(argv) {
   const tasks = argv.flatMap((a, i) => (argv[i - 1] === "--task" ? [a] : []));
   if (!tasks.length || !tasks.every((t) => /^T-\d{4,}$/.test(t))) throw new InputError("нет --task T-xxxx");
-  const changed = [...new Set(parseChanged(read(arg(argv, "--changed"), "--changed")).map((e) => e.path))];
+  const entries = parseChanged(read(arg(argv, "--changed"), "--changed"));
+  const changed = [...new Set(entries.map((e) => e.path))];
   const list = frames(read(arg(argv, "--review"), "--review"));
   if (!changed.length) return { code: 2, out: "рамка: дифф между кругами пуст — круг целиком" };
   if (!list.length) return { code: 2, out: "рамка: в блокерах прошлого круга нет «править только <файлы>» — круг целиком" };
-  // не в счёт только новый замок и уроки задач круга; спека — в рамке, если блокер её называет
-  const free = (p) => p === "specs/LESSONS.md" || tasks.some((t) => new RegExp(`^specs/${t}/(tests-\\d+\\.lock|lessons\\.md)$`).test(p));
+  // не в счёт: уроки, новый замок задачи круга (статус A) и её спека, только если круг добавил новый замок
+  // (тест, который назвал ревьюер: «Проверки» было → стало); прежний замок и спека без нового замка — в счёте
+  const newLock = (t) => entries.some((e) => e.status === "A" && new RegExp(`^specs/${t}/tests-\\d+\\.lock$`).test(e.path));
+  const freeIn = (t, p) => p === `specs/${t}/lessons.md` || (newLock(t) && (p === `specs/${t}/spec.md`
+    || entries.some((e) => e.path === p && e.status === "A" && new RegExp(`^specs/${t}/tests-\\d+\\.lock$`).test(p))));
+  const free = (p) => p === "specs/LESSONS.md" || tasks.some((t) => freeIn(t, p));
   const inFrame = (p) => list.some((f) => p === f || p.startsWith(`${f}/`));
   const outside = changed.filter((p) => !free(p) && !inFrame(p));
   const head = `рамки: ${list.join(", ")}`;
