@@ -6,7 +6,7 @@
 //                    [--fast-mode <файл>] [--complexity <…>] [--root <корень рабочей копии; по умолчанию ближайшая вверх папка с .git>]
 //   node gate.mjs after-merge --merged-tree <id> --expected-tree <id>
 // Коды: 0 — чисто; 1 — стоп (или нужен проверяющий, или «да»); 2 — вход не прочитан.
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { laneFromArgs, InputError, arg, read, parseChanged, repoRoot } from "./lane.mjs";
@@ -82,7 +82,11 @@ function prCmd(argv) {
   const dir = join(root, "specs", task);
   const spec = tryRead(join(dir, "spec.md"));
   const seed = tryRead(join(dir, "seed.md")) ?? "";
-  const lockText = ["tests.lock", ...Array.from({ length: 20 }, (_, i) => `tests-${i + 2}.lock`)].map((n) => tryRead(join(dir, n)) ?? "").join("\n");
+  // все замки задачи (tests.lock, tests-N.lock без верхней границы), как locks() в lane.mjs
+  let lockNames = [];
+  try { lockNames = readdirSync(dir).filter((n) => /^tests(-\d+)?\.lock$/.test(n)); } catch { /* нет папки — замков нет */ }
+  const num = (n) => Number(n.match(/-(\d+)\./)?.[1] ?? 1);
+  const lockText = lockNames.sort((a, b) => num(a) - num(b)).map((n) => tryRead(join(dir, n)) ?? "").join("\n");
   const lockFiles = lines(lockText);
 
   const out = [], stops = [];
