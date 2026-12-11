@@ -112,10 +112,26 @@ test("сроки и метки — в названном файле и были 
 
 // Что читает рабочий запуск в режиме волны: ядро, start, wave, merge (в нём «Экраны» — свои экраны до каждой метки) и мелкие файлы.
 // run-checks.md — только перед полным прогоном (wave.md п.8, п.12), потому не входит; task.md и fast.md — другие режимы.
-const WAVE_RUN = ["SKILL.md", "start.md", "wave.md", "merge.md", "roles.md", "tracker.md", "cost.md"];
-test("рабочий запуск волны читает не больше 73 770 байт (в main — SKILL.md + wave.md)", () => {
-  const n = WAVE_RUN.reduce((a, f) => a + Buffer.byteLength(text[f], "utf8"), 0);
-  assert.ok(n <= 73770, `${n} байт`);
+// T-1205 Х18: return.md читается до первого круга ревьюера в каждом режиме (task.md п.9, fast.md п.6, wave.md) — в счёте;
+// потолки — размер в PR T-1205 плюс запас не меньше 2 КБ, вверх до 500 байт (спека T-1205, «Бюджет чтения»).
+const RUN = ["SKILL.md", "start.md", "merge.md", "roles.md", "tracker.md", "cost.md", "return.md"];
+const WAVE_RUN = [...RUN, "wave.md"];
+const bytes = (list) => list.reduce((a, f) => a + Buffer.byteLength(text[f], "utf8"), 0);
+test("рабочий запуск волны читает не больше 80 000 байт (в main — SKILL.md + wave.md)", () => {
+  const n = bytes(WAVE_RUN);
+  assert.ok(n <= 80000, `${n} байт`);
+});
+test("T-1205 AC-5: рабочий запуск режима «задача» читает не больше 86 500 байт (SKILL.md + task.md + return.md)", () => {
+  const n = bytes([...RUN, "task.md"]);
+  assert.ok(n <= 86500, `${n} байт`);
+});
+test("T-1205 AC-5: рабочий запуск быстрого режима читает не больше 72 500 байт (SKILL.md + fast.md + return.md)", () => {
+  const n = bytes([...RUN, "fast.md"]);
+  assert.ok(n <= 72500, `${n} байт`);
+});
+test("T-1205 AC-5: return.md — в счёте каждого режима, файлы счёта существуют", () => {
+  assert.ok(WAVE_RUN.includes("return.md"));
+  for (const f of [...RUN, "wave.md", "task.md", "fast.md"]) assert.ok(text[f] !== undefined, `нет ${f}`);
 });
 
 // Разделы ядра и их предписания остаются в ядре; дословность снята — Ерлан велел убрать историю (T-1140, 07.12).

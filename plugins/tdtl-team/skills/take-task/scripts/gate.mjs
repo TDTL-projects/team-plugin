@@ -6,6 +6,7 @@
 //                    [--fast-mode <файл>] [--complexity <…>] [--root <корень рабочей копии; по умолчанию ближайшая вверх папка с .git>]
 //   node gate.mjs after-merge --merged-tree <id> --expected-tree <id>
 //   node gate.mjs frame --task T-xxxx [--task T-yyyy …] --changed <дифф между кругами ревьюера> --review <итог прошлого круга>
+//   node gate.mjs pull --reviewed <R> --commits <git rev-list --parents R..HEAD> --before <git diff B...R> --after <git diff B...HEAD>
 // Коды: 0 — чисто; 1 — стоп (или нужен проверяющий, или «да»); 2 — вход не прочитан.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -167,6 +168,40 @@ function frameCmd(argv) {
   return { code: 0, out: `${head}\nрамка: ок (${changed.length})` };
 }
 
+// ---------- pull (T-1205) ----------
+/** Дифф для сверки: без номеров строк в заголовках кусков и без строк `index <хэш>..<хэш>` — только у частей файла с кусками `@@`
+ *  (у двоичного файла, `-diff`, `GIT binary patch` хэш — единственное, что отличает содержимое, он остаётся); остальное — побайтно. */
+export function pullNorm(diff) {
+  return diff.split(/(?=^diff --git )/m).map((part) => {
+    const lines = part.split("\n");
+    if (!lines.some((l) => l.startsWith("@@ "))) return part;
+    return lines.filter((l) => !/^index [0-9a-f]+\.\.[0-9a-f]+( \d+)?$/.test(l))
+      .map((l) => l.replace(/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/, "@@ @@")).join("\n");
+  }).join("");
+}
+
+function pullCmd(argv) {
+  const r = arg(argv, "--reviewed");
+  if (!/^[0-9a-f]{7,40}$/.test(r ?? "")) throw new InputError("--reviewed — хэш головы, которую смотрел ревьюер (7–40 знаков)");
+  const rows = read(arg(argv, "--commits"), "--commits").replace(/\r/g, "").split("\n").map((l) => l.trim()).filter(Boolean)
+    .map((l) => l.split(/\s+/));
+  if (rows.some((c) => !c.every((h) => /^[0-9a-f]{40}$/.test(h)))) throw new InputError("--commits — не вывод git rev-list --parents");
+  const before = read(arg(argv, "--before"), "--before"), after = read(arg(argv, "--after"), "--after");
+  if (!before.trim()) throw new InputError("--before пуст — дифф, который читал ревьюер, не получен");
+  const round = (why) => ({ code: 1, out: `подтягивание: ${why} — круг ревьюера (steps.md п.6)` });
+  // rev-list — новые сверху; цепочка первых родителей от R: самый старый — от R, каждый следующий — от предыдущего
+  let prev = r;
+  for (const [c, first, ...rest] of rows.reverse()) {
+    if (!rest.length) return round(`после ревьюера коммит не подтягивание (не merge): ${c.slice(0, 7)}`);
+    if (!first.startsWith(prev)) return round(`merge ${c.slice(0, 7)} не от ${prev.slice(0, 7)} (первый родитель ${first.slice(0, 7)})`);
+    prev = c;
+  }
+  if (pullNorm(before) !== pullNorm(after)) return round("дифф ветки против базы не тот, что читал ревьюер");
+  return { code: 0, out: rows.length
+    ? `подтягивание: после ревьюера только merge-коммиты базы (${rows.length}), дифф ветки тот же — ревьюер не нужен`
+    : "подтягивание: после ревьюера коммитов нет — ревьюер не нужен" };
+}
+
 /** @returns {{code: number, out: string}} */
 export function main(argv) {
   const [cmd, ...rest] = argv;
@@ -175,7 +210,8 @@ export function main(argv) {
     if (cmd === "pr") return prCmd(rest);
     if (cmd === "after-merge") return afterMergeCmd(rest);
     if (cmd === "frame") return frameCmd(rest);
-    throw new InputError(`команда не знаю: ${cmd ?? "(нет)"} — seed-form, pr, after-merge, frame`);
+    if (cmd === "pull") return pullCmd(rest);
+    throw new InputError(`команда не знаю: ${cmd ?? "(нет)"} — seed-form, pr, after-merge, frame, pull`);
   } catch (e) {
     if (e instanceof InputError) return { code: 2, out: `вход не прочитан: ${e.message}` };
     throw e;
