@@ -27,7 +27,7 @@
 - AC-8: проверка зёрен не меняется: `golem-sheet.md` не вводит проверку пачки зёрен Астерионом вне волны (нет ссылки на `asterion/1-tech-and-seeds.md`).
 
 ## Файлы
-`plugins/tdtl-team/skills/dedal-dev/golem-sheet.md` (новый), `…/dedal-dev/task.md`, `…/dedal-dev/SKILL.md`, `…/dedal-dev/start.md`, `…/dedal-dev/fast.md`, `…/dedal-dev/wave.md`, `plugins/tdtl-team/skills/pm/SKILL.md`; тест `plugins/tdtl-team/skills/dedal-dev/scripts/test_t1204_skill.mjs` (новый), замок `specs/T-1204/tests.lock`.
+`plugins/tdtl-team/skills/dedal-dev/golem-sheet.md` (новый), `plugins/tdtl-team/skills/dedal-dev/task.md`, `plugins/tdtl-team/skills/dedal-dev/SKILL.md`, `plugins/tdtl-team/skills/dedal-dev/start.md`, `plugins/tdtl-team/skills/dedal-dev/fast.md`, `plugins/tdtl-team/skills/dedal-dev/wave.md`, `plugins/tdtl-team/skills/pm/SKILL.md`; тест `plugins/tdtl-team/skills/dedal-dev/scripts/test_t1204_skill.mjs` (новый), замок `specs/T-1204/tests.lock`.
 
 ## Проверки
 - AC-1…AC-8 — `plugins/tdtl-team/skills/dedal-dev/scripts/test_t1204_skill.mjs` (тексты; до правки красные).
