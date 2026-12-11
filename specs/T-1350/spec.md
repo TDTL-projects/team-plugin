@@ -10,6 +10,9 @@
 - Переключатель `app_kind_required` не трогаем (п.3 задачи). Версию `plugin.json` не поднимаем.
 - Бюджет чтения `take-task` (`test_t1311_take_task.mjs`): «всегда» (SKILL.md + steps.md) ≤ 57 000 байт, весь навык ≤ 75 500 — потолки не поднимаем.
 
+## Файлы
+`plugins/tdtl-team/skills/asterion/SKILL.md`, `plugins/tdtl-team/skills/asterion/1-tech-and-seeds.md`, `plugins/tdtl-team/skills/asterion/3-after-merge.md`, `plugins/tdtl-team/skills/asterion/4-acceptance.md`, `plugins/tdtl-team/skills/asterion/5-human-pr.md`, `plugins/tdtl-team/skills/asterion/7-questions.md`, `plugins/tdtl-team/skills/asterion/8-evening.md`; `plugins/tdtl-team/skills/munin/SKILL.md`, `plugins/tdtl-team/skills/munin/1-tech-and-seeds.md`, `plugins/tdtl-team/skills/munin/3-after-merge.md`, `plugins/tdtl-team/skills/munin/4-acceptance.md`; `plugins/tdtl-team/skills/take-task/SKILL.md`, `plugins/tdtl-team/skills/take-task/steps.md`, `plugins/tdtl-team/skills/take-task/stop.md`, `plugins/tdtl-team/skills/take-task/schedule.md`; тест `plugins/tdtl-team/skills/take-task/scripts/test_t1350_record_kinds.mjs`.
+
 ## Таблица: где запись → вид
 Строки — по `main` до правки (3feae72 + версия 0.17.80). «Табл.» — вид в таблице меток: та же метка в разделах навыка — тот же вид, если раздел не назвал другой (так сказано над таблицей).
 
