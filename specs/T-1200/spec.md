@@ -16,7 +16,7 @@
 - AC-4: `gate.mjs pr` останавливает на изменённом замке, AC без теста и правке проверок (и на «да» владельца); файлы вне спеки называет, но не останавливает; на чистой ветке — код 0.
 - AC-5: `gate.mjs after-merge` отличает равные деревья от разных.
 - AC-6: ни один из двух скриптов не импортирует `child_process`, сеть, не удаляет файлы (тест по тексту скриптов).
-- AC-7 (PR 2, аудит T-1310): `lane.mjs` у team-plugin считает `.github/workflows/…` правкой проверок — полоса 2, как стоп-список `CLAUDE.md` team-plugin.
+- AC-7 (PR 2, аудит T-1310): `lane.mjs` у team-plugin считает `.github/workflows/…` и тексты навыка `dedal-dev` (не только `dedal-dev/scripts/`) правкой проверок — полоса 2, как стоп-список `CLAUDE.md` team-plugin.
 - AC-8 (PR 2, аудит T-1310): `gate.mjs pr` читает все замки `specs/T-xxxx/tests*.lock` (`tests-22.lock` и выше), а не только до `tests-21.lock`.
 - AC-9 (PR 2): `take-task/steps.md`, п.5 — абзац «Полоса и проверки скриптом (T-1200)»: как звать `gate.mjs pr` (входы по развилкам 4 и 6, у каждой команды git — проверка кода выхода), как читать итог; полоса 1 — проверяющего не зовёшь, полосы 2 и 3 — п.9; ревьюер (п.6) получает вывод скрипта. П.9–10 (правила «что сливается без Ерлана») не меняются.
 - AC-10 (PR 2): `dedal-dev/task.md` — `gate.mjs seed-form` до конца запуска с техпланом (п.2), п.8а «Полоса» со ссылкой на `steps.md` п.5, вывод скрипта ревьюеру (п.9), п.11 — по выводу; сверка после слияния (п.15) не меняется.
@@ -64,9 +64,9 @@ PR 1: тексты навыков и агентов. PR 2: навыки `asterio
 6. Вердикт Астериона «к сведению», не в этом PR: AC засчитывается по строке «T-xxxx AC-n» где угодно (в `test.skip`, в комментарии); пустой `--lock-diff` даёт «замок: ок», как и упавший git; хуки можно объявить в `plugin.json`, а он «не в счёт»; правка правил «что сливается без Ерлана» в take-task даёт полосу 2, а нужно «да». В зерно PR 2: навык считает `--lock-diff` командой, которая не может молча вернуть пусто (проверка кода выхода git), и следит за `plugin.json` по `--risky`.
 
 ## PR 2 из 4 — тексты (ветка `claude/T-1200-lane-texts`)
-Файлы: `plugins/tdtl-team/skills/take-task/steps.md` (п.5 — новый абзац, п.6 — строка), `plugins/tdtl-team/skills/dedal-dev/task.md` (п.2, п.8а, п.9, п.11), `plugins/tdtl-team/agents/reviewer.md` (одна команда), `plugins/tdtl-team/skills/take-task/scripts/lane.mjs` (правило `.github/workflows`), `plugins/tdtl-team/skills/take-task/scripts/gate.mjs` (замки по списку папки), тест `plugins/tdtl-team/skills/take-task/scripts/test_lane_gate_6.mjs` под `tests-7.lock`, версия 0.17.66.
+Файлы: `plugins/tdtl-team/skills/take-task/steps.md` (п.5 — новый абзац, п.6 — строка), `plugins/tdtl-team/skills/dedal-dev/task.md` (п.2, п.8а, п.9, п.11), `plugins/tdtl-team/agents/reviewer.md` (одна команда), `plugins/tdtl-team/skills/take-task/scripts/lane.mjs` (правило `.github/workflows`), `plugins/tdtl-team/skills/take-task/scripts/gate.mjs` (замки по списку папки), тесты `plugins/tdtl-team/skills/take-task/scripts/test_lane_gate_6.mjs` под `tests-7.lock` и `plugins/tdtl-team/skills/take-task/scripts/test_lane_gate_7.mjs` под `tests-8.lock`, версия 0.17.66.
 - Бюджет чтения рабочего запуска волны dedal-dev (`test_t1140_split.mjs`) не растёт: `task.md` и `steps.md` в него не входят; `SKILL.md`, `roles.md`, `merge.md` не меняются.
 - Полоса 2 только из-за сложности (правок проверок, секретов и базы скрипт не нашёл) — «как сейчас»: п.9 / п.11 по стоп-списку, без новой просьбы проверяющему.
 - «AC-n без теста» — остановка: тест после кода — не наш порядок.
-- Команды из абзаца проверены на самой ветке (team-plugin): итог — в описании PR.
+- Команды из абзаца проверены на самой ветке (team-plugin): нашли, что тексты `dedal-dev/*.md` давали полосу 1 (`tests-8.lock`), и что `--risky` ловил слово `child_process` в тесте — grep сужен до имени модуля в кавычках; итог — в описании PR.
 - Правки проверок (take-task, `dedal-dev`, `reviewer`, скрипты) — вердикт Астериона, затем «да» Наиля. Прежние тесты не меняются.
