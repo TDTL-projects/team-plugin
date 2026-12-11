@@ -20,8 +20,8 @@ test("T-1307 ревьюер Б-1: до PR ветку пушишь перед о�
   assert.match(l, /обязательно перед остановкой и концом запуска/);
 });
 
-test("T-1307 ревьюер Б-2: подпись модели — ветки в GitHub ещё нет — пуш с upstream", () => {
-  assert.match(read(join(skills, "dedal-dev", "roles.md")), /`git push --force-with-lease` \(ветки в GitHub ещё нет — `git push -u origin HEAD`\)/);
+test("T-1307 ревьюер Б-2: подпись модели — без force-push (T-1365 Х1: историю не переписываем, ветку пушат по steps.md п.7)", () => {
+  assert.doesNotMatch(read(join(skills, "dedal-dev", "roles.md")), /--force/);
 });
 
 test("T-1307 ревьюер: общий файл в take-task — остановка с причиной «слияние PR #N: общий файл», снимаешь сам; список PR — постранично", () => {
