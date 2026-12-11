@@ -210,9 +210,10 @@ export function lane({ repo, complexity, changed, stopList, fastMode, risky, tas
     reasons.push(...stopReasons(repo, stopList));
   }
   if (repo === "tradelab-app" && fastMode === undefined) throw new InputError("нет --fast-mode (tradelab-app): без него вход, деньги и база стенда не видны");
-  // fast-mode не знает задачи: свою спеку и свои замки (с их файлами) он называет «замки тестов и спеки» — своё не в счёт
-  const mine = (p) => task && (p.startsWith(`specs/${task}/`) || own.has(p));
-  if (fastMode !== undefined) reasons.push(...fastReasons(fastMode).filter((r) => !mine(r.path)));
+  // fast-mode не знает задачи: свою спеку и свои замки (с их файлами) он называет «замки тестов и спеки» — эта причина по своему не в счёт;
+  // другие причины по тем же файлам (вход, деньги, сторожа) остаются: файл, вписанный в свой замок, их не прячет
+  const mine = (r) => task && r.why === "fast-mode: замки тестов и спеки" && (r.path.startsWith(`specs/${task}/`) || own.has(r.path));
+  if (fastMode !== undefined) reasons.push(...fastReasons(fastMode).filter((r) => !mine(r)));
   if (complexity !== "простая") reasons.push({ lane: 2, path: "задача", why: `сложность ${complexity ?? "не задана"}` });
   const n = Math.max(1, ...reasons.map((r) => r.lane));
   return { lane: n, reasons };
