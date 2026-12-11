@@ -169,10 +169,15 @@ function frameCmd(argv) {
 }
 
 // ---------- pull (T-1205) ----------
-/** Дифф для сверки: без строк `index <хэш>..<хэш>` и номеров строк в заголовках кусков; остальное — побайтно (CR не трогаем). */
+/** Дифф для сверки: без номеров строк в заголовках кусков и без строк `index <хэш>..<хэш>` — только у частей файла с кусками `@@`
+ *  (у двоичного файла, `-diff`, `GIT binary patch` хэш — единственное, что отличает содержимое, он остаётся); остальное — побайтно. */
 export function pullNorm(diff) {
-  return diff.split("\n").filter((l) => !/^index [0-9a-f]+\.\.[0-9a-f]+( \d+)?$/.test(l))
-    .map((l) => l.replace(/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/, "@@ @@")).join("\n");
+  return diff.split(/(?=^diff --git )/m).map((part) => {
+    const lines = part.split("\n");
+    if (!lines.some((l) => l.startsWith("@@ "))) return part;
+    return lines.filter((l) => !/^index [0-9a-f]+\.\.[0-9a-f]+( \d+)?$/.test(l))
+      .map((l) => l.replace(/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/, "@@ @@")).join("\n");
+  }).join("");
 }
 
 function pullCmd(argv) {
