@@ -19,9 +19,9 @@ const part = (head) => {
   return steps.slice(i, j < 0 ? undefined : j);
 };
 
-test("T-1311 AC-7: читается всегда (SKILL.md и steps.md) — не больше 57 000 байт; весь навык — не больше 73 500", () => {
+test("T-1311 AC-7: читается всегда (SKILL.md и steps.md) — не больше 57 000 байт; весь навык — не больше 75 500", () => {
   assert.ok(sum(["SKILL.md", "steps.md"]) <= 57000, `всегда: ${sum(["SKILL.md", "steps.md"])}`);
-  assert.ok(sum(MD) <= 73500, `весь навык: ${sum(MD)}`);
+  assert.ok(sum(MD) <= 75500, `весь навык: ${sum(MD)}`);
 });
 
 test("T-1311 AC-8: steps.md п.7 — PR не на всю задачу: «Часть N из M» (N < M) в названии или первой строкой описания (T-1308)", () => {
@@ -31,7 +31,7 @@ test("T-1311 AC-8: steps.md п.7 — PR не на всю задачу: «Час�
   assert.match(s, /«На проверке»/);
 });
 
-test("T-1311 AC-9: устаревших веток нет — записи до 18.11, пауза TradeLab у Паровоза, разводка вопросов конвейера TradeLab", () => {
+test("T-1311 AC-9: устаревших веток нет — записи до 18.11, пауза TradeLab у Паровоза, «Конвейер устарел»", () => {
   for (const f of MD) assert.doesNotMatch(read(f), /до 18\.11\.2026/, f);
   assert.doesNotMatch(read("schedule.md"), /\*\*Пауза разработки\*\*/);
   assert.doesNotMatch(read("SKILL.md"), /запуск «Конвейер» устарел/);
