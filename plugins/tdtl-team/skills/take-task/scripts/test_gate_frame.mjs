@@ -35,8 +35,8 @@ test("T-1201 AC-3: файл вне рамок — код 1, назван; мел
   assert.doesNotMatch(r.out, /вне рамки:[^\n]*src\/lib\/a\.ts/);
 });
 
-test("T-1201 AC-3: свои specs/<задача>/ и specs/LESSONS.md не в счёт; чужая папка specs — в счёт", () => {
-  assert.equal(frame("A\tspecs/T-9000/tests-2.lock\nM\tspecs/T-9000/spec.md\nM\tspecs/LESSONS.md\nM\tsrc/lib/a.ts\n").code, 0);
+test("T-1201 AC-3: новый замок и уроки своей задачи и specs/LESSONS.md не в счёт; чужая папка specs — в счёт", () => {
+  assert.equal(frame("A\tspecs/T-9000/tests-2.lock\nM\tspecs/T-9000/lessons.md\nM\tspecs/LESSONS.md\nM\tsrc/lib/a.ts\n").code, 0);
   const r = frame("M\tspecs/T-8000/spec.md\n");
   assert.equal(r.code, 1);
   assert.match(r.out, /вне рамки: specs\/T-8000\/spec\.md/);
