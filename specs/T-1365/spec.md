@@ -17,7 +17,7 @@
 - Бюджет `test_t1140_split.mjs` зелёный при прежних потолках; все тесты плагина зелёные.
 
 ## Файлы
-`plugins/tdtl-team/skills/dedal-dev/scripts/check-commits.mjs`, `plugins/tdtl-team/skills/dedal-dev/roles.md`; новый тест `plugins/tdtl-team/skills/dedal-dev/scripts/test_t1365_x1.mjs` (замок `specs/T-1365/tests.lock`); правка тестов T-0871 и T-1307 (ниже), замки `specs/T-0871/tests-5.lock`, `specs/T-1307/tests-3.lock`; `specs/LESSONS.md` — если будет урок.
+`plugins/tdtl-team/skills/dedal-dev/scripts/check-commits.mjs`, `plugins/tdtl-team/skills/dedal-dev/roles.md`; новый тест `plugins/tdtl-team/skills/dedal-dev/scripts/test_t1365_x1.mjs` (замок `specs/T-1365/tests.lock`); правка тестов T-0871 и T-1307 (ниже): `plugins/tdtl-team/skills/dedal-dev/scripts/test_t0871_review.mjs`, `plugins/tdtl-team/skills/dedal-dev/scripts/test_t0871_roles.mjs`, `plugins/tdtl-team/skills/dedal-dev/scripts/test_t1307_review.mjs`; замки `specs/T-0871/tests-5.lock`, `specs/T-1307/tests-3.lock`; `specs/LESSONS.md` — если будет урок.
 
 ## Проверки
 Новые: `test_t1365_x1.mjs` (AC-1–AC-3); на коде до правки AC-1 и AC-2 красные, AC-3 зелёный (требование было и остаётся).
