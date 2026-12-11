@@ -1,6 +1,6 @@
 // node --test plugins/tdtl-team/skills/dedal-dev/scripts/test_t1345_skill.mjs
 // T-1345: конец запуска и итог роли — вид «итог», не «ход» (how-we-work/record-kinds.md, одно место);
-// в продолжении задачи Дедал читает журнал целиком (journal «всё» или task_pack с journal «ход»), иначе — «главное»; проверяющий, сверяя ход, — «всё».
+// в продолжении задачи Дедал читает журнал целиком (journal «всё» у get_task или task_pack), иначе — «главное»; проверяющий, сверяя ход, — «всё».
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -27,9 +27,10 @@ test("record-kinds: «запуск закончен» и «проход зако
   assert.match(row("итог"), /конец запуска и итог роли[^|]*\|[^|]*«Дедал: запуск закончен — …»[^|]*«Голем: проход закончен»/);
 });
 
-test("start.md п.5: журнал — «главное», в продолжении — journal «всё» или task_pack с journal «ход»", () => {
+test("start.md п.5: журнал — «главное», в продолжении — journal «всё» (get_task или task_pack)", () => {
   const p5 = read("dedal-dev/start.md").split("\n").find((l) => l.startsWith("5. **Пакет**"));
-  assert.match(p5, /Журнал — «главное»; в продолжении \(своя «запуск начат» без конца или задача «В работе»\) — `journal: «всё»` или `task_pack` с `journal: «ход»`/);
+  assert.match(p5, /Журнал — «главное»; в продолжении \(своя «запуск начат» без конца или задача «В работе»\) — `journal: «всё»` \(`get_task` или `task_pack`\)/);
+  assert.doesNotMatch(p5, /«ход»/);
 });
 
 test("итог роли в журнал — вида «итог» (roles.md); проверяющий сверяет ход по журналу «всё» (dev-checker)", () => {
