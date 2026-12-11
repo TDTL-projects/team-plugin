@@ -46,26 +46,26 @@
 
 **Полоса и проверки скриптом (T-1200).** Границу полосы считает скрипт, а не ты. После своих проверок, до ревьюера, и ещё раз на голове после последнего подтягивания базы (п.7) — скрипты навыка; вывод — в файлы вне репозитория, в разговор не тянешь. `T-xxxx` — твоя задача, база — `origin/main` (задача DocsSystem из ветки волны — `origin/wave-N`):
 ```bash
-D=${TMPDIR:-/tmp}/gate/T-xxxx; B=origin/main; mkdir -p "$D"
+cd "$(git rev-parse --show-toplevel)" || echo "не рабочая копия — остановка"; D=${TMPDIR:-/tmp}/gate/T-xxxx; B=origin/main; mkdir -p "$D"
 git diff --name-status --no-renames "$B...HEAD" > "$D/changed" || echo "git упал — остановка"
-: > "$D/lock"; for L in specs/T-xxxx/tests*.lock; do C=$(git log -1 --diff-filter=A --format=%H -- "$L") && [ -n "$C" ] && git diff --name-only "$C" HEAD -- "$L" $(cat "$L") >> "$D/lock" || { echo "замок $L не сверен — остановка"; break; }; done
+: > "$D/lock"; for L in specs/T-xxxx/tests*.lock; do C=$(git log -1 --diff-filter=A --format=%H -- "$L") && [ -n "$C" ] && git diff --name-only "$C" HEAD -- "$L" $(tr -d '\r' < "$L") >> "$D/lock" || { echo "замок $L не сверен — остановка"; break; }; done
 bash scripts/stop-list.sh > "$D/stop"      # кроме team-plugin
 node scripts/fast-mode.mjs > "$D/fast"     # только tradelab-app
-# только team-plugin: скрипт оболочки (весь — внешние команды) и добавленные строки скриптов и plugin.json с внешними командами, сетью, удалением, хуками
-git diff --name-only "$B...HEAD" -- '*.sh' > "$D/risky" || echo "git упал — остановка"
-git diff -U0 "$B...HEAD" -- '*.mjs' '*.js' '*.cjs' '*.py' '*plugin.json' > "$D/dd" || echo "git упал — остановка"
-grep '^+[^+]' "$D/dd" | grep -E "['\"](node:)?(child_process|worker_threads|https?|http2|net|tls|dgram|dns)['\"]|spawnSync|execSync|execFileSync|fetch\(|WebSocket|unlink|rmSync|rmdir|rmtree|os\.remove|subprocess|os\.system|urllib|requests\.|\"hooks\"" >> "$D/risky"; [ $? -le 1 ] || echo "grep упал — остановка"
+# только team-plugin: скрипт оболочки и файл без расширения в scripts/ — целиком; в скриптах и plugin.json — добавленные строки с внешними командами, сетью, удалением, хуками, серверами
+grep -E '\.(sh|bash)$|/scripts/[^./]+$' "$D/changed" > "$D/risky"; [ $? -le 1 ] || echo "grep упал — остановка"
+git diff -U0 "$B...HEAD" -- '*.mjs' '*.js' '*.cjs' '*.ts' '*.py' '*plugin.json' > "$D/dd" || echo "git упал — остановка"
+grep '^+' "$D/dd" | grep -v '^+++ ' | grep -E "['\"\`](node:)?(child_process|worker_threads|cluster|https?|http2|net|tls|dgram|dns|dns/promises|fs/promises|undici)['\"\`]|spawnSync|execSync|execFileSync|fetch\s*\(|WebSocket|unlink|\brm\(|\.rm\(|rmSync|rmdir|rmtree|os\.(remove|popen|exec|spawn|system)|subprocess|urllib|requests\.|^\+\s*(import|from)\s+(socket|http|urllib|httpx|ftplib|smtplib|requests|subprocess|shutil)\b|mcpServers|lspServers|\"hooks\"" >> "$D/risky"; [ $? -le 1 ] || echo "grep упал — остановка"
 node "${CLAUDE_PLUGIN_ROOT}/skills/take-task/scripts/gate.mjs" pr --task T-xxxx --repo <репозиторий> --complexity <сложность> --root "$(git rev-parse --show-toplevel)" \
   --changed "$D/changed" --lock-diff "$D/lock" --stop-list "$D/stop" --fast-mode "$D/fast" --risky "$D/risky" > "$D/gate"; echo "код $?"
 ```
-`--complexity` — сложность задачи из трекера (`task_pack`, строка «Разработка»); нет — не пишешь, скрипт сочтёт «не задана». Флаги не своего репозитория не передаёшь: `--stop-list` — не у team-plugin, `--fast-mode` — только tradelab-app, `--risky` — только team-plugin. Читаешь последнюю строку `$D/gate`:
+`--repo` — `tradelab-app`, `tl-pm-demo`, `DocsSystem` или `team-plugin`; `--complexity` — сложность задачи из трекера (`task_pack`, строка «Разработка»), нет — не пишешь (скрипт сочтёт «не задана»). Флаги не своего репозитория не передаёшь: `--stop-list` — не у team-plugin, `--fast-mode` — только tradelab-app, `--risky` — только team-plugin. Читаешь последнюю строку `$D/gate`:
 - код 0, «полоса 1: ревьюер смотрит смысл» — правок проверок, секретов и базы скрипт не нашёл: полоса 1; не нашла их и сверка диффа в п.9 — проверяющего линии на PR не зовёшь, проверка — этот вывод и один ревьюер (п.6);
-- код 1, «стоп: …» — «замок изменён» или полоса 2 с причиной «правка проверок», «замок», «тест прежней задачи» — п.9, 2; полоса 3 — п.9, 3; полоса 2 только из-за «сложность …» — как раньше, п.9 по стоп-списку; «AC-n без теста» — «Остановка»: тест после кода — не наш порядок;
-- код 2 или строка «… — остановка» выше — «Остановка»: вход не прочитан, полосу не угадываешь.
+- код 1, «стоп: …» — «замок изменён» или строка полосы с «правка проверок», «замок», «тест прежней задачи», «под замком другой задачи» — п.9, 2. Остальные строки полос 2 и 3 — список для сверки в п.9, как раньше: «да» — только то, что названо в п.9, 3; полоса 2 только из-за «сложность …» — п.9 по стоп-списку. «AC-n без теста» и «нет AC» — «Остановка»: тест после кода — не наш порядок;
+- код 2, `$D/gate` пуст или строка «… — остановка» выше — «Остановка»: вход не прочитан, полосу не угадываешь.
 В журнал — строка итога («gate: полоса N, …»).
 
 ## 6. Ревьюер
-Агент `reviewer` на дифф; в промпте — вывод `gate.mjs pr` файлом (п.5): замок, AC ↔ тест, файлы вне спеки и стоп-список сверил скрипт, ревьюер смотрит смысл. Блокирует — чини и запусти ещё раз; после двух кругов блокеры остались — «Остановка».
+Агент `reviewer` на дифф; в промпте — вывод `gate.mjs pr` файлом (п.5): ревьюер сверяет его со своими пунктами и проходит их сам, как раньше (у скрипта есть дыры — спека T-1200, развилка 6), правку правил «что сливается без Ерлана» путь не отличает. Блокирует — чини и запусти ещё раз; после двух кругов блокеры остались — «Остановка».
 - Журнал, одной записью после последнего круга: «Ревьюер: блокеры — …; исправлено — …; отложено — … (почему)». Нет находок — «Ревьюер: находок нет». Отложенное без причины не оставляй. По этой записи Астерион после слияния видит, что ты отбросил.
 - **Урок.** Ревьюер нашёл блокер, который не поймал ни один тест под замком, — допиши пункт в `specs/LESSONS.md` репозитория: общий случай в одном-двух предложениях, без истории задачи («имена, которые кончаются на «ь»», «две сессии пишут одновременно»). Файла нет — создай. Не больше 30 пунктов: похожие случаи объединяй. Шаг «спека и тесты» читает этот файл перед следующей задачей.
 

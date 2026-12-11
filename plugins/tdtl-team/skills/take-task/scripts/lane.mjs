@@ -195,7 +195,7 @@ function pathReasons(entries, { own, foreign }) {
 }
 
 /** Полоса по входам (тексты, не пути). Бросает InputError на непонятном входе. */
-export function lane({ repo, complexity, changed, stopList, fastMode, risky, own = new Set(), foreign = new Map() }) {
+export function lane({ repo, complexity, changed, stopList, fastMode, risky, task, own = new Set(), foreign = new Map() }) {
   if (!Object.hasOwn(SECTIONS, repo ?? "") && repo !== "team-plugin") throw new InputError(`репозиторий не знаю: ${repo}`);
   const reasons = [];
   if (repo === "team-plugin") {
@@ -210,7 +210,9 @@ export function lane({ repo, complexity, changed, stopList, fastMode, risky, own
     reasons.push(...stopReasons(repo, stopList));
   }
   if (repo === "tradelab-app" && fastMode === undefined) throw new InputError("нет --fast-mode (tradelab-app): без него вход, деньги и база стенда не видны");
-  if (fastMode !== undefined) reasons.push(...fastReasons(fastMode));
+  // fast-mode не знает задачи: свою спеку и свои замки (с их файлами) он называет «замки тестов и спеки» — своё не в счёт
+  const mine = (p) => task && (p.startsWith(`specs/${task}/`) || own.has(p));
+  if (fastMode !== undefined) reasons.push(...fastReasons(fastMode).filter((r) => !mine(r.path)));
   if (complexity !== "простая") reasons.push({ lane: 2, path: "задача", why: `сложность ${complexity ?? "не задана"}` });
   const n = Math.max(1, ...reasons.map((r) => r.lane));
   return { lane: n, reasons };
@@ -233,6 +235,7 @@ export function laneFromArgs(argv) {
     stopList: repo === "team-plugin" ? undefined : sl === undefined ? undefined : read(sl, "--stop-list"),
     fastMode: fm === undefined ? undefined : read(fm, "--fast-mode"),
     risky: arg(argv, "--risky") === undefined ? undefined : read(arg(argv, "--risky"), "--risky"),
+    task: arg(argv, "--task"),
     ...locks(arg(argv, "--root") ?? repoRoot("."), arg(argv, "--task")),
   });
 }
