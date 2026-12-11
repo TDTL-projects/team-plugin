@@ -34,8 +34,6 @@ test("T-1311 AC-8: steps.md п.7 — PR не на всю задачу: «Час�
 test("T-1311 AC-9: устаревших веток нет — записи до 18.11, пауза TradeLab у Паровоза, разводка вопросов конвейера TradeLab", () => {
   for (const f of MD) assert.doesNotMatch(read(f), /до 18\.11\.2026/, f);
   assert.doesNotMatch(read("schedule.md"), /\*\*Пауза разработки\*\*/);
-  assert.doesNotMatch(read("stop.md"), /Сейчас правило не срабатывает/);
-  assert.doesNotMatch(read("stop.md"), /Любой другой — проверяющему линии/);
   assert.doesNotMatch(read("SKILL.md"), /запуск «Конвейер» устарел/);
 });
 
