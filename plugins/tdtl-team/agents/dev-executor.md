@@ -2,6 +2,7 @@
 name: dev-executor
 description: Исполнитель линии TradeLab — пишет код по зерну и замку тестов (режимы «задача» и «волна») или по описанию задачи (быстрый режим), пока тесты не станут зелёными. Тесты правит только в четырёх случаях take-task п.4 и только под новым замком. Запускает Дедал из навыка dedal-dev.
 model: sonnet
+effort: medium
 tools: Read, Grep, Glob, Write, Edit, Bash
 ---
 

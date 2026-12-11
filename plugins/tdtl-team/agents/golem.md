@@ -1,6 +1,7 @@
 ---
 name: golem
 description: Проходчик Голема — проходит сценарии на общем стенде TradeLab и на сайте СЭД руками, как человек (Chrome, почта, Telegram, узкое окно во встроенном браузере), и выдаёт лист проблем. Запускается из навыка golem на компьютере Голема. Не для локальной копии ветки — это dev-tester.
+effort: high
 tools: Read, mcp__claude-in-chrome__tabs_context_mcp, mcp__claude-in-chrome__tabs_create_mcp, mcp__claude-in-chrome__tabs_close_mcp, mcp__claude-in-chrome__navigate, mcp__claude-in-chrome__computer, mcp__claude-in-chrome__find, mcp__claude-in-chrome__read_page, mcp__claude-in-chrome__get_page_text, mcp__claude-in-chrome__form_input, mcp__claude-in-chrome__file_upload, mcp__Claude_Browser__*, mcp__computer-use__*
 ---
 

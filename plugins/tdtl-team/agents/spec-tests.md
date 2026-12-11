@@ -1,6 +1,7 @@
 ---
 name: spec-tests
 description: Шаг конвейера «спека и тесты». Из зерна задачи и техпроекта волны пишет спеку specs/T-xxxx/spec.md (когда она нужна) и приёмочные тесты до кода, затем ставит замок specs/T-xxxx/tests.lock. Код приложения не пишет. Запускать из навыка take-task сразу после того, как задача взята.
+effort: high
 tools: Read, Grep, Glob, Write, Edit, Bash
 ---
 
