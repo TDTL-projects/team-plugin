@@ -5,6 +5,7 @@
 //   node gate.mjs pr --task T-xxxx --changed <файл> --lock-diff <файл> --stop-list <файл> --repo <репо>
 //                    [--fast-mode <файл>] [--complexity <…>] [--root <корень рабочей копии; по умолчанию ближайшая вверх папка с .git>]
 //   node gate.mjs after-merge --merged-tree <id> --expected-tree <id>
+//   node gate.mjs frame --task T-xxxx [--task T-yyyy …] --changed <дифф между кругами ревьюера> --review <итог прошлого круга>
 // Коды: 0 — чисто; 1 — стоп (или нужен проверяющий, или «да»); 2 — вход не прочитан.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -127,6 +128,45 @@ function afterMergeCmd(argv) {
   return { code: 1, out: `сверка после слияния: дерево слитого ${merged} не равно проверенному ${expected} — после проверки менялось` };
 }
 
+// ---------- frame (T-1201) ----------
+/** Рамки «править только …» блокеров из итога ревьюера (до списка «мелочи» или «можно позже»): полные пути от корня до « — » или «;»;
+ *  голое имя файла — не рамка, `:строка` срезается. */
+export function frames(review) {
+  const out = new Set();
+  for (const l of review.replace(/\r/g, "").split("\n")) {
+    if (/^[\s#*_«\d.-]*(мелочи|можно позже)(?!\p{L})/iu.test(l)) break;
+    const m = l.match(/править только(.*)$/iu);
+    if (!m) continue;
+    const tail = m[1].split(/\s[—–]\s|;/)[0];
+    for (const t of tail.split(/[\s`'"«»(),]+/)) {
+      const p = t.replace(/[.:,]+$/, "").replace(/:\d+(-\d+)?$/, "").replace(/^\.\//, "").replace(/\/+$/, "");
+      if (p.includes("/")) out.add(p);
+    }
+  }
+  return [...out];
+}
+
+function frameCmd(argv) {
+  const tasks = argv.flatMap((a, i) => (argv[i - 1] === "--task" ? [a] : []));
+  if (!tasks.length || !tasks.every((t) => /^T-\d{4,}$/.test(t))) throw new InputError("нет --task T-xxxx");
+  const entries = parseChanged(read(arg(argv, "--changed"), "--changed"));
+  const changed = [...new Set(entries.map((e) => e.path))];
+  const list = frames(read(arg(argv, "--review"), "--review"));
+  if (!changed.length) return { code: 2, out: "рамка: дифф между кругами пуст — круг целиком" };
+  if (!list.length) return { code: 2, out: "рамка: в блокерах прошлого круга нет «править только <файлы>» — круг целиком" };
+  // не в счёт: уроки, новый замок задачи круга (статус A) и её спека, только если круг добавил новый замок
+  // (тест, который назвал ревьюер: «Проверки» было → стало); прежний замок и спека без нового замка — в счёте
+  const newLock = (t) => entries.some((e) => e.status === "A" && new RegExp(`^specs/${t}/tests-\\d+\\.lock$`).test(e.path));
+  const freeIn = (t, p) => p === `specs/${t}/lessons.md` || (newLock(t) && (p === `specs/${t}/spec.md`
+    || entries.some((e) => e.path === p && e.status === "A" && new RegExp(`^specs/${t}/tests-\\d+\\.lock$`).test(p))));
+  const free = (p) => p === "specs/LESSONS.md" || tasks.some((t) => freeIn(t, p));
+  const inFrame = (p) => list.some((f) => p === f || p.startsWith(`${f}/`));
+  const outside = changed.filter((p) => !free(p) && !inFrame(p));
+  const head = `рамки: ${list.join(", ")}`;
+  if (outside.length) return { code: 1, out: `${head}\nвне рамки: ${outside.join(", ")}\nстоп: правка вне рамки блокеров — блокер круга` };
+  return { code: 0, out: `${head}\nрамка: ок (${changed.length})` };
+}
+
 /** @returns {{code: number, out: string}} */
 export function main(argv) {
   const [cmd, ...rest] = argv;
@@ -134,7 +174,8 @@ export function main(argv) {
     if (cmd === "seed-form") return seedFormCmd(rest);
     if (cmd === "pr") return prCmd(rest);
     if (cmd === "after-merge") return afterMergeCmd(rest);
-    throw new InputError(`команда не знаю: ${cmd ?? "(нет)"} — seed-form, pr, after-merge`);
+    if (cmd === "frame") return frameCmd(rest);
+    throw new InputError(`команда не знаю: ${cmd ?? "(нет)"} — seed-form, pr, after-merge, frame`);
   } catch (e) {
     if (e instanceof InputError) return { code: 2, out: `вход не прочитан: ${e.message}` };
     throw e;
