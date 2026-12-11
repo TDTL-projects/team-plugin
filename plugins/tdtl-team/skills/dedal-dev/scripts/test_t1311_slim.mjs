@@ -1,5 +1,5 @@
 // node --test plugins/tdtl-team/skills/dedal-dev/scripts/test_t1311_slim.mjs
-// T-1311 часть 1: тексты dedal-dev короче — потолки размеров (числа — спека specs/T-1311/spec.md, «было → стало», с запасом до сотни байт),
+// T-1311 часть 1: тексты dedal-dev короче — потолки сумм чтения (спека specs/T-1311/spec.md, «было → стало», запас 2–3 КБ),
 // «Часть N из M» в PR не на всю задачу (T-1308), устаревших веток и повторов нет.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,22 +13,18 @@ const size = (f) => Buffer.byteLength(read(f), "utf8");
 const md = readdirSync(dir).filter((f) => f.endsWith(".md"));
 const all = md.map(read).join("\n");
 
-// Потолки по файлам, которые читает рабочий запуск (ядро и файлы счёта test_t1140_split.mjs) и файлы режимов.
-const CAP = {
-  "SKILL.md": 8600, "start.md": 15600, "merge.md": 12600, "roles.md": 6300, "tracker.md": 4800, "cost.md": 3200, "return.md": 4400,
-  "fast.md": 10500, "task.md": 20000, "wave.md": 17800,
-};
 const RUN = ["SKILL.md", "start.md", "merge.md", "roles.md", "tracker.md", "cost.md", "return.md"];
 const sum = (list) => list.reduce((a, f) => a + size(f), 0);
 
-test("T-1311 AC-1: файлы рабочего запуска и режимов — не больше потолка T-1311", () => {
-  for (const [f, cap] of Object.entries(CAP)) assert.ok(size(f) <= cap, `${f}: ${size(f)} > ${cap}`);
+// T-1311 круг ревьюера 1 (tests-2.lock): потолков на каждый файл нет — только суммы чтения с запасом 2–3 КБ, чтобы следующая правка навыка не ломала тест.
+test("T-1311 AC-1: ядро и файлы счёта рабочего запуска (без файла режима) — не больше 58 000 байт", () => {
+  assert.ok(sum(RUN) <= 58000, `${sum(RUN)}`);
 });
 
-test("T-1311 AC-2: чтение рабочего запуска по режимам — быстрый ≤ 66 000, задача ≤ 75 500, волна ≤ 73 500 байт", () => {
-  assert.ok(sum([...RUN, "fast.md"]) <= 66000, `быстрый: ${sum([...RUN, "fast.md"])}`);
-  assert.ok(sum([...RUN, "task.md"]) <= 75500, `задача: ${sum([...RUN, "task.md"])}`);
-  assert.ok(sum([...RUN, "wave.md"]) <= 73500, `волна: ${sum([...RUN, "wave.md"])}`);
+test("T-1311 AC-2: чтение рабочего запуска по режимам — быстрый ≤ 68 000, задача ≤ 77 500, волна ≤ 75 500 байт", () => {
+  assert.ok(sum([...RUN, "fast.md"]) <= 68000, `быстрый: ${sum([...RUN, "fast.md"])}`);
+  assert.ok(sum([...RUN, "task.md"]) <= 77500, `задача: ${sum([...RUN, "task.md"])}`);
+  assert.ok(sum([...RUN, "wave.md"]) <= 75500, `волна: ${sum([...RUN, "wave.md"])}`);
 });
 
 test("T-1311 AC-3: PR не на всю задачу — «Часть N из M» в названии или первой строке описания (T-1308), в tracker.md", () => {
