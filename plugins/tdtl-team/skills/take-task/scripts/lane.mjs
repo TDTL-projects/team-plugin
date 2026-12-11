@@ -51,6 +51,7 @@ const TP_RULES = [
   [/^plugins\/tdtl-team\/skills\/take-task\//, 2, "take-task — правка проверок, проверяющий линии"],
   [/^plugins\/tdtl-team\/agents\/(reviewer|spec-tests|dev-checker|dev-tester)\.md$/, 2, "ревьюер, тесты до кода, проверяющий, тестировщик — правка проверок, проверяющий линии"],
   [/^plugins\/tdtl-team\/skills\/dedal-dev\/scripts\//, 2, "сторожа и тесты dedal-dev — правка проверок, проверяющий линии"],
+  [/^plugins\/tdtl-team\/skills\/dedal-dev\//, 2, "навык dedal-dev — правка проверок, проверяющий линии"],
   [/^CLAUDE\.md$/, 2, "правила репозитория — правка проверок, проверяющий линии"],
   [/^\.github\/workflows\//, 2, "CI — правка проверок, проверяющий линии"],
 ];

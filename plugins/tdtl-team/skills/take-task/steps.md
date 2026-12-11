@@ -51,9 +51,10 @@ git diff --name-status --no-renames "$B...HEAD" > "$D/changed" || echo "git уп
 : > "$D/lock"; for L in specs/T-xxxx/tests*.lock; do C=$(git log -1 --diff-filter=A --format=%H -- "$L") && [ -n "$C" ] && git diff --name-only "$C" HEAD -- "$L" $(cat "$L") >> "$D/lock" || { echo "замок $L не сверен — остановка"; break; }; done
 bash scripts/stop-list.sh > "$D/stop"      # кроме team-plugin
 node scripts/fast-mode.mjs > "$D/fast"     # только tradelab-app
-# только team-plugin: добавленные строки скриптов и plugin.json с внешними командами, сетью, удалением, хуками
-git diff -U0 "$B...HEAD" -- '*.mjs' '*.js' '*.cjs' '*.py' '*.sh' '*plugin.json' > "$D/dd" || echo "git упал — остановка"
-grep '^+[^+]' "$D/dd" | grep -E 'child_process|worker_threads|node:(https?|http2|net|tls|dgram|dns)|fetch\(|WebSocket|unlink|rmSync|rmdir|subprocess|os\.system|urllib|requests\.|curl|wget|"hooks"' > "$D/risky"; [ $? -le 1 ] || echo "grep упал — остановка"
+# только team-plugin: скрипт оболочки (весь — внешние команды) и добавленные строки скриптов и plugin.json с внешними командами, сетью, удалением, хуками
+git diff --name-only "$B...HEAD" -- '*.sh' > "$D/risky" || echo "git упал — остановка"
+git diff -U0 "$B...HEAD" -- '*.mjs' '*.js' '*.cjs' '*.py' '*plugin.json' > "$D/dd" || echo "git упал — остановка"
+grep '^+[^+]' "$D/dd" | grep -E "['\"](node:)?(child_process|worker_threads|https?|http2|net|tls|dgram|dns)['\"]|spawnSync|execSync|execFileSync|fetch\(|WebSocket|unlink|rmSync|rmdir|rmtree|os\.remove|subprocess|os\.system|urllib|requests\.|\"hooks\"" >> "$D/risky"; [ $? -le 1 ] || echo "grep упал — остановка"
 node "${CLAUDE_PLUGIN_ROOT}/skills/take-task/scripts/gate.mjs" pr --task T-xxxx --repo <репозиторий> --complexity <сложность> --root "$(git rev-parse --show-toplevel)" \
   --changed "$D/changed" --lock-diff "$D/lock" --stop-list "$D/stop" --fast-mode "$D/fast" --risky "$D/risky" > "$D/gate"; echo "код $?"
 ```
