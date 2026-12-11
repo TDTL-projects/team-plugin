@@ -14,7 +14,7 @@
 - AC-1: `take-task/steps.md` п.1 — правило «Общие файлы с открытыми PR» (`pulls?state=open&base=<база>`, `pulls/<N>/files`, следующая без пересечения или конец запуска).
 - AC-2: `take-task/steps.md` п.2 — ветка от свежей базы (`git fetch origin`).
 - AC-3: `dedal-dev/start.md` «Ранний выход» — общий файл с открытым PR, ссылка на `take-task/steps.md`, п.1.
-- AC-4: `take-task/steps.md` п.7 — «Один пуш»; п.3 не пушит «Спека и тесты» (кроме остановки ТД+XP).
+- AC-4: `take-task/steps.md` п.7 — «Один пуш»: PR один раз после ревьюера, правки после PR — одним пушем; до PR ветку пушат (`git push -u origin HEAD`), обязательно перед остановкой и концом запуска.
 - AC-5: `dedal-dev/task.md` п.6, п.10, `wave.md`, `fast.md`, агент `dev-executor` — без отдельных пушей.
 - AC-6: `dedal-dev/start.md` «Короткий запуск» — очередь после запуска у диспетчера (повод `queue`), одной строкой.
 - Ревьюер (tests-2.lock, `test_t1307_review.mjs`): пуш до PR перед остановкой; `git push -u` в «Подписи модели»; причина остановки «слияние PR #N: общий файл»; `--paginate`; version.yml — от последней смены версии и кнопка.
@@ -25,7 +25,10 @@
 `plugins/tdtl-team/skills/take-task/steps.md`, `plugins/tdtl-team/skills/take-task/stop.md`; `specs/LESSONS.md`; `plugins/tdtl-team/skills/dedal-dev/` (`start.md`, `task.md`, `wave.md`, `fast.md`; шапка в `cost.md`, `create.md`, `merge.md`, `roles.md`, `run-checks.md`, `tracker.md`); `plugins/tdtl-team/agents/dev-executor.md`; `.github/workflows/version.yml`; `CLAUDE.md`; `README.md`.
 
 ## Проверки
+Заголовок теста AC-4 в `tests.lock` («…«Спека и тесты» в TradeLab не пушится отдельно») после правки по ревьюеру устарел; его утверждения верны (в п.3 нет «и push ветки»), тест под замком не трогали.
 Новые: `skills/dedal-dev/scripts/test_t1307_skill.mjs` (тексты пп.1–4, файл workflow). Прежние проверки не меняются; бюджет `test_t1140_split.mjs` — тот же потолок.
 
 ## Развилки
+- Зерно п.2 — от буквы «ветка в GitHub один раз» ушли (ревьюер, Б-1): CI во всех четырёх репозиториях идёт только на PR (и push в `main`), поэтому пуш ветки до PR бесплатен и спасает работу облачного запуска при остановке. «Пуши в PR» в критерии «Готово, когда» зерна — пуши после открытия PR.
+- version.yml: PR с ручным подъёмом версии, слитый merge-коммитом (не squash), может получить лишний подъём (`git log` без `--first-parent` находит подъём в ветке PR). Вреда нет — лишний подъём, не пропуск; `--first-parent` не добавлен, чтобы не трогать тест под `tests-2.lock`.
 - п.4: вместо workflow можно убрать `version` из `plugin.json` совсем (тогда версия — SHA коммита), но запись Дедала «tdtl-team <версия>» берёт её из `plugin.json` — оставили номер и подъём ботом.
