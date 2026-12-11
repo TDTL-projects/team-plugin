@@ -17,14 +17,15 @@
 - Бюджет `test_t1140_split.mjs` зелёный при прежних потолках; все тесты плагина зелёные.
 
 ## Файлы
-`plugins/tdtl-team/skills/dedal-dev/scripts/check-commits.mjs`, `plugins/tdtl-team/skills/dedal-dev/roles.md`; новый тест `plugins/tdtl-team/skills/dedal-dev/scripts/test_t1365_x1.mjs` (замок `specs/T-1365/tests.lock`); правка тестов T-0871 (ниже) и замок `specs/T-0871/tests-5.lock`; `specs/LESSONS.md` — если будет урок.
+`plugins/tdtl-team/skills/dedal-dev/scripts/check-commits.mjs`, `plugins/tdtl-team/skills/dedal-dev/roles.md`; новый тест `plugins/tdtl-team/skills/dedal-dev/scripts/test_t1365_x1.mjs` (замок `specs/T-1365/tests.lock`); правка тестов T-0871 и T-1307 (ниже), замки `specs/T-0871/tests-5.lock`, `specs/T-1307/tests-3.lock`; `specs/LESSONS.md` — если будет урок.
 
 ## Проверки
 Новые: `test_t1365_x1.mjs` (AC-1–AC-3); на коде до правки AC-1 и AC-2 красные, AC-3 зелёный (требование было и остаётся).
-Правка чужого замка (T-0871, `tests.lock`–`tests-4.lock`) — по именам тестов, только эти строки, новый замок `specs/T-0871/tests-5.lock`:
+Правка чужого замка по именам тестов (T-0871 `tests.lock`–`tests-4.lock`, T-1307 `tests-2.lock`) — только эти строки, новые замки `specs/T-0871/tests-5.lock`, `specs/T-1307/tests-3.lock`:
 - `test_t0871_review.mjs`, тест «Б2: подпись — fetch базы, проверка без merge-коммитов, rebase от merge-base только неподписанных, push --force-with-lease, ревьюер заново». Было: ждёт `merge-base`, `rebase … --exec … git commit --amend`, `--force-with-lease`, «ревьюер на новый коммит». Стало: имя «Б2: подпись — fetch базы, проверка без merge-коммитов; без подписи — строка в журнал, без переписывания истории»; `fetch -q origin <база>` и `log --no-merges` остаются как были; вместо переписывания — отсутствие `rebase`, `--amend`, `--force`, «ревьюер на новый коммит». Почему краснеет: Х1 убирает именно это поведение. Проверка без merge-коммитов (то, что Б2 ловил по сути) остаётся.
 - `test_t0871_roles.mjs`, тест «check-commits: код 0 — все подписаны; 1 — есть без подписи (печатает их)». Было: без подписи — код 1. Стало: имя «check-commits: код 0 всегда; без подписи — печатает их (учёт)», код 0 и тот же `assert.match(…, /ccccccc3/)`. Список неподписанных (`unsigned()`) и его тесты не тронуты.
-Прочие утверждения файлов T-0871 не меняются; `test_t0867_skill.mjs` (check-commits.mjs и Co-Authored-By в «Роли») не меняется.
+- `test_t1307_review.mjs` (замок `specs/T-1307/tests-2.lock`), тест «T-1307 ревьюер Б-2: подпись модели — ветки в GitHub ещё нет — пуш с upstream». Было: ждёт в `roles.md` «`git push --force-with-lease` (ветки в GitHub ещё нет — `git push -u origin HEAD`)» — пуш после переписывания подписи. Стало: имя «T-1307 ревьюер Б-2: подпись модели — без force-push (T-1365 Х1: …)», `roles.md` без `--force`. Почему: пуша в шаге подписи больше нет, ветку пушат по `take-task/steps.md` п.7 «Один пуш» (там `git push -u origin HEAD` и остаётся, его ловит Б-1 и AC-4 T-1307); ошибка, которую ловил Б-2 (force-push на ветку, которой нет в GitHub), без force-push невозможна. Новый замок `specs/T-1307/tests-3.lock`.
+Прочие утверждения файлов T-0871 и T-1307 не меняются; `test_t0867_skill.mjs` (check-commits.mjs и Co-Authored-By в «Роли») не меняется.
 
 ## Развилки
 - Код выхода 1 оставить как «есть без подписи», а реакцию поменять только в тексте — отказались: код 1 в конвейере читается как «красное», и следующий агент полезет чинить. Код 0 + строка — однозначно «сообщение».

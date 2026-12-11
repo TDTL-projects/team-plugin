@@ -52,14 +52,12 @@ test("Б1: команда метки в навыке считает дерево
   assert.match(s, /--merge-tree "\$T"/);
 });
 
-test("Б2: подпись — fetch базы, проверка без merge-коммитов, rebase от merge-base только неподписанных, push --force-with-lease, ревьюер заново", () => {
+test("Б2: подпись — fetch базы, проверка без merge-коммитов; без подписи — строка в журнал, без переписывания истории", () => {
   const s = section("Роли");
   assert.match(s, /git -C <worktree> fetch -q origin <база>/);
   assert.match(s, /log --no-merges --format=/);
-  assert.match(s, /merge-base origin\/<база> HEAD/);
-  assert.match(s, /grep -qiE "\^Co-Authored-By: Claude \(Opus\|Sonnet\|Haiku\|Fable\)" \|\| git commit --amend/);
-  assert.match(s, /--force-with-lease/);
-  assert.match(s, /ревьюер на новый коммит/);
+  // T-1365 Х1: подпись — учёт; было — rebase от merge-base, git commit --amend, --force-with-lease, ревьюер на новый коммит
+  for (const bad of [/\brebase\b/, /--amend/, /--force/, /ревьюер на новый коммит/]) assert.doesNotMatch(s, bad);
   assert.doesNotMatch(s, /git rebase origin\/<база> --exec/);
 });
 
