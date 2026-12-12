@@ -87,7 +87,8 @@ test("D-0136 п.5, п.6: workflows — первым PR этапа; приёмк�
 });
 
 test("T-1140 п.2: у автослияния трекера расписания нет — кнопка Дедала", () => {
-  const s = section(read("merge.md"), "Слияние — меткой (tl-pm-demo, T-1065)");
+  // T-1373 (замок specs/T-1140/tests.lock): раздел трекера — файл по случаю tl-pm-demo.md, проверки те же
+  const s = section(read("tl-pm-demo.md"), "Слияние — меткой (tl-pm-demo, T-1065)");
   assert.match(s, /Расписания у сценария трекера нет/);
   assert.match(s, /tl-pm-demo\/actions\/workflows\/automerge\.yml\/dispatches -f ref=main/);
 });
