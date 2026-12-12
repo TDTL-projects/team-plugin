@@ -24,6 +24,12 @@ test("T-1373 AC-2: чтение рабочего запуска по режим�
   assert.ok(sum([...RUN, "wave.md"]) <= 60500, `волна: ${sum([...RUN, "wave.md"])}`);
 });
 
+// T-1373 доделка (замок specs/T-1373/tests-2.lock): задача трекера читает ещё tl-pm-demo.md — свой потолок, запас ~2 КБ.
+test("T-1373 AC-7: чтение задачи трекера (ядро + task.md + tl-pm-demo.md) — не больше 66 850 байт", () => {
+  const n = sum([...RUN, "task.md", "tl-pm-demo.md"]);
+  assert.ok(n <= 66850, `задача трекера: ${n}`);
+});
+
 test("T-1373 AC-3: слияние трекера — файл по случаю tl-pm-demo.md; в merge.md его нет; ядро на него ссылается", () => {
   const sec = "## Слияние — меткой (tl-pm-demo, T-1065)";
   assert.deepEqual(md.filter((f) => read(f).includes(sec)), ["tl-pm-demo.md"]);
