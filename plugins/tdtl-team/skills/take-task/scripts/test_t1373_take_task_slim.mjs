@@ -1,0 +1,73 @@
+// node --test plugins/tdtl-team/skills/take-task/scripts/test_t1373_take_task_slim.mjs
+// T-1373 часть 2: take-task короче — потолки сумм чтения (спека specs/T-1373/spec.md, «Часть 2», запас ~2 КБ),
+// правила «что сливается без Ерлана» байт в байт как в main 4dbd77b, номера шагов и разделы те же, прежние потолки не подняты.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+const dir = join(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (f) => readFileSync(join(dir, f), "utf8");
+const sum = (list) => list.reduce((a, f) => a + Buffer.byteLength(read(f), "utf8"), 0);
+
+test("T-1373 AC-8: чтение take-task — всегда (SKILL.md + steps.md) ≤ 54 800, запуск Паровоза (+ schedule.md) ≤ 61 400, весь навык ≤ 72 300 байт", () => {
+  const always = sum(["SKILL.md", "steps.md"]);
+  const run = sum(["SKILL.md", "steps.md", "schedule.md"]);
+  const all = sum(["SKILL.md", "steps.md", "stop.md", "schedule.md"]);
+  assert.ok(always <= 54800, `всегда: ${always}`);
+  assert.ok(run <= 61400, `запуск Паровоза: ${run}`);
+  assert.ok(all <= 72300, `весь навык: ${all}`);
+});
+
+// Правила «что сливается без Ерлана» (SKILL.md, абзац «Кто даёт «да» в TradeLab»): таблица линий, этот абзац,
+// строка «да» и пункт «Вердикты засчитываются…» «Меток», steps.md п.9–10, stop.md п.4 — плюс строка «Вне линий» таблицы.
+// Хеш и длина — отрезков из main 4dbd77b; правка любого байта — красный тест.
+const cut = (t, a, b) => {
+  const i = t.indexOf(a);
+  if (i < 0) return null;
+  const j = b ? t.indexOf(b, i) : t.length;
+  return t.slice(i, j < 0 ? undefined : j);
+};
+const lineOf = (t, start) => t.split("\n").find((l) => l.startsWith(start)) ?? null;
+test("T-1373 AC-9: правила «что сливается без Ерлана» — байт в байт как в main", () => {
+  const S = read("SKILL.md"), P = read("steps.md"), T = read("stop.md");
+  const spans = [
+    ["SKILL.md: таблица линий и «Кто даёт «да» в TradeLab»", cut(S, "| Линия | Проекты |", "\n\n**Вне линий"), "9136fcf8ca4460ee86fa5c56267a7c112513fd83c0671612c8546e133b12b0fc", 3513],
+    ["SKILL.md: строка «Вне линий»", lineOf(S, "**Вне линий: module_dt_check"), "6efeeb36c95520ed3607fb72863daa1c852f7dbc8ba5a467b1930649a58aeaf7", 370],
+    ["SKILL.md: строка «да» таблицы меток", lineOf(S, "| «да» |"), "01a469d908430ae427343c010afa0f8a9852d71ff98501d9b1343b977159b9d8", 826],
+    ["SKILL.md: пункт «Вердикты засчитываются…»", lineOf(S, "- Вердикты засчитываются"), "9b6801c005772058d306e08ccfc74d659bf72ff7d76313b99c8e3d5e95669eb1", 1207],
+    ["steps.md: п.9–10 до конца файла", cut(P, "## 9. Правки проверок и стоп-список"), "0c87125c0e721dfb92e2781fd10dbe5856270133daf0f6a6028d27ec27851b5a", 7799],
+    ["stop.md: п.4 до конца файла", cut(T, "4. Вернуться можно"), "a4a4017bde5c301a3b35513e209f1313bce34bc9e01f41db8f5b07ab5a04cb8b", 5830],
+  ];
+  for (const [name, s, hash, len] of spans) {
+    assert.ok(s !== null, `нет отрезка: ${name}`);
+    assert.equal(Buffer.byteLength(s, "utf8"), len, `длина: ${name}`);
+    assert.equal(createHash("sha256").update(s).digest("hex"), hash, `текст: ${name}`);
+  }
+});
+
+test("T-1373 AC-10: номера шагов и названия разделов — как в main (на них ссылаются dedal-dev, asterion, munin, агенты)", () => {
+  const heads = (f) => read(f).split("\n").filter((l) => l.startsWith("## "));
+  assert.deepEqual(heads("steps.md"), [
+    "## 1. Взять", "## 2. Ветка, зерно, факты", "## 3. Спека и тесты до кода", "## 4. Код", "## 5. Проверки у себя",
+    "## 6. Ревьюер", "## 7. PR и CI", "## 8. Демо", "## 9. Правки проверок и стоп-список", "## 10. Слияние",
+  ]);
+  assert.deepEqual(heads("SKILL.md"), ["## Линии", "## Метки в журнале", "## Файлы навыка (T-0508)"]);
+  assert.deepEqual(heads("stop.md"), ["## Остановка"]);
+  assert.deepEqual(heads("schedule.md"), ["## Запуск по расписанию"]);
+  const items = (f) => read(f).split("\n").filter((l) => /^\s*\d+\. /.test(l)).map((l) => l.match(/^\s*\d+\./)[0].trim());
+  assert.deepEqual(items("stop.md"), ["1.", "2.", "3.", "4."]);
+  assert.deepEqual(items("schedule.md"), ["1.", "2.", "3.", "4."]);
+  assert.deepEqual(items("steps.md"), ["1.", "2.", "3.", "4.", "1.", "2.", "3."], "случаи п.4 — 1–4, пункты п.9 — 1–3");
+  for (const label of ["**Кому вопрос**", "**Как читать отметку**", "**Полоса и проверки скриптом (T-1200).**", "**Круг 2 и дальше**", "**Подтягивание базы после ревьюера**", "**Гоняешь своё, а не всё**", "**Общие файлы с открытыми PR**"])
+    assert.ok(["steps.md", "stop.md", "schedule.md"].some((f) => read(f).includes(label)), `нет ${label}`);
+});
+
+test("T-1373 AC-11: потолки прежних тестов не подняты (T-1311 take-task: 57 000, 75 500; T-1140: 80 000, 86 500, 72 500)", () => {
+  const a = read("scripts/test_t1311_take_task.mjs");
+  for (const n of ["57000", "75500"]) assert.match(a, new RegExp(`<= ${n}\\b`));
+  const b = readFileSync(join(dir, "..", "dedal-dev", "scripts", "test_t1140_split.mjs"), "utf8");
+  for (const n of ["80000", "86500", "72500"]) assert.match(b, new RegExp(`n <= ${n}\\b`));
+});
