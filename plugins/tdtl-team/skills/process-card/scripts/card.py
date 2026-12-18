@@ -3,7 +3,7 @@
 
 Три команды, без сети и без записи вне указанного файла:
   card.py build   черновик.json [карточка.json]  — черновик → карточка (JSON для set_process; без файла — в вывод) + проверка
-  card.py check   карточка.json [--roles роли.json] — проверка правило за правилом как в базе (process_check, миграции 0098/0102);
+  card.py check   карточка.json [--roles роли.txt] — проверка правило за правилом как в базе (process_check, миграции 0098/0102);
                   без --roles роли со справочником не сверяются (замечание), паспорта — по operations.json и new_operations
   card.py draft   карточка.json [черновик.json]  — обратно: карточка из картотеки → короткая запись для правки
 
@@ -88,7 +88,7 @@ def build(draft, ops=None):
                 decision = dict(kind=dec)
             fn = s.get('fn') or {'утверждение': 'утверждающий', 'приёмка': 'принимающий',
                                  'вердикт': 'проверяющий' if proc['env'] == 'ФАБ' else 'ответственный'}.get(decision['kind'], 'ответственный')
-            d.update(kind='task', operation='%s@%d' % (op, ver), role=s['role'], function=fn, decision=decision)
+            d.update(kind='task', operation='%s@%s' % (op, ver), role=s['role'], function=fn, decision=decision)
             d['outcomes'] = []
             for o in s.get('outs', []):
                 x = dict(code=o[0], text=o[1], next=sc(code, o[2]))
@@ -150,8 +150,8 @@ def to_draft(card):
             d['outs'] = [[o['code'], o['text'], n(o['next'])] + ([True] if o.get('return') else []) for o in s.get('outcomes', [])]
             if s.get('timeouts'):
                 d['timeouts'] = [[t['code'], t['after'], t['from'], n(t['next'])] for t in s['timeouts']]
-            if s.get('on_error'):
-                d['on_error'] = n(s['on_error']['next'])
+            if s.get('on_error') is not None:
+                d['on_error'] = n((s['on_error'] or {}).get('next'))
             for k2 in ('instruction', 'basis'):
                 if s.get(k2):
                     d[k2] = s[k2]
@@ -185,14 +185,43 @@ def check(card, roles=None, known_ops=None):
     if not isinstance(card, dict) or not isinstance(card.get('process'), dict) or not isinstance(card.get('steps'), list):
         return ['Запись должна состоять из разделов process и steps'], []
     p, steps = card['process'], card['steps']
+    for k in card:
+        if k not in ('process', 'steps', 'operations'):
+            err.append('запись: недопустимое поле %s (только process, steps, operations)' % k)
     known = known_ops if known_ops is not None else load_ops()
     passports = {'%s@%s' % (o['code'], o['version']): o for o in known.values()}
-    for o in card.get('operations') or []:
-        passports['%s@%s' % (o.get('code'), o.get('version'))] = o
     known_role = (lambda r: r in roles) if roles is not None else (lambda r: True)
     human = (lambda r: roles.get(r) == 'человек') if roles is not None else (lambda r: True)
     if roles is None:
         warn.append('роли не сверены со справочником (кто человек, кто нет): запусти check с --roles')
+    # паспорта в загрузке (api_set_passport и триггер operation_passports_prepare)
+    ops_in = card.get('operations')
+    if ops_in is not None and not isinstance(ops_in, list):
+        err.append('operations — список паспортов')
+        ops_in = []
+    for o in ops_in or []:
+        if not isinstance(o, dict):
+            err.append('паспорт — запись с code, version, title, stage, owner')
+            continue
+        oc, ov = o.get('code'), o.get('version')
+        if not isinstance(oc, str) or not re.fullmatch(r'ОП-[0-9]{3}', oc):
+            err.append('паспорт %s: код пишется как ОП-001' % oc)
+        if not isinstance(ov, int) or isinstance(ov, bool) or not 1 <= ov <= 999999:
+            err.append('паспорт %s: версия — целое число от 1' % oc)
+        key = '%s@%s' % (oc, ov)
+        if key in passports:
+            err.append('паспорт %s уже есть в картотеке: загрузка перепишет его черновик — возьмите свободный номер или следующую версию' % key)
+        if not str(o.get('title') or '').strip():
+            err.append('паспорт %s: нужно название' % oc)
+        st, mx = o.get('stage', 'С2'), o.get('max_stage')
+        if st not in STAGES or (mx is not None and mx not in STAGES):
+            err.append('паспорт %s: ступень С1, С2, С3 или С4' % oc)
+        elif mx is not None and st > mx:
+            err.append('паспорт %s: ступень %s выше наибольшей %s' % (oc, st, mx))
+        ow = o.get('owner')
+        if not ow or not (known_role(ow) and human(ow)):
+            err.append('паспорт %s: владелец %s — не роль человека из справочника' % (oc, ow))
+        passports[key] = o
     # шапка
     for f in ('code', 'title', 'env', 'area', 'version', 'owner', 'trigger', 'result', 'start', 'participants', 'metrics'):
         if _empty(p.get(f)):
@@ -372,16 +401,13 @@ def check(card, roles=None, known_ops=None):
                     if not isinstance(o.get('text'), str) or not o['text'].strip():
                         err.append('%s: у исхода %s нет текста для человека' % (c, oco))
                 nxt[c].append(o.get('next'))
-            if oe:
+            if oe is not None:
                 nxt[c].append(oe.get('next'))
         for x in nxt[c]:
             if x not in codes:
                 err.append('%s: переход на шаг %s, которого нет' % (c, x))
             elif x == c:
                 err.append('%s: шаг ведёт сам в себя' % c)
-    for o in card.get('operations') or []:
-        if o.get('stage') not in STAGES:
-            err.append('%s: ступень не из списка' % o.get('code'))
     seen, todo = set(), [s for s in starts if s in codes]
     while todo:
         c = todo.pop()
@@ -442,6 +468,8 @@ def load_roles(path):
     except ValueError:
         r = {}
         for line in text.splitlines():
+            if '[выключена]' in line:  # база знает только включённые роли (app_role_known)
+                continue
             parts = [x.strip() for x in line.strip().lstrip('-').split('·')]
             if len(parts) >= 2 and '.' in parts[0]:
                 r[parts[0]] = parts[1]

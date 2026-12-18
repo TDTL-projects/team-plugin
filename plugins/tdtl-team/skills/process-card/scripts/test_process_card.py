@@ -105,7 +105,7 @@ class Build(unittest.TestCase):
 
 
 class Check(unittest.TestCase):
-    """По правилу на каждое правило функции базы process_check (tl-pm-demo 0098, 0102)."""
+    """Правило на правило: process_check (tl-pm-demo 0102), api_set_process и паспорт (0098: api_check_keys, operation_passports_prepare)."""
 
     def errs(self, mutate, roles=ROLES):
         d = copy.deepcopy(MINI)
@@ -228,13 +228,87 @@ class Check(unittest.TestCase):
         roles.update({'НКС.помощник': 'агент', 'НКС.программа кабинета': 'программа', 'НКС.программа сроков': 'программа',
                       'НКС.программа доставки': 'программа'})
         for name in ('nks-10.json', 'nks-12.json'):
-            self.assertEqual(card.check(load(name), roles)[0], [], name)
+            c = load(name)
+            c.pop('operations')  # так карточку отдаёт get_process с format json
+            self.assertEqual(card.check(c, roles)[0], [], name)
 
     def test_roles_from_get_roles_text(self):
         r = card.load_roles(os.path.join(TD, 'roles.txt'))
         self.assertEqual(r['НКС.помощник'], 'агент')
         self.assertEqual(r['СТД.ответственный'], 'человек или агент')
         self.assertEqual(len(r), 6)
+
+    def test_top_level_and_shapes(self):
+        self.has(self.card_errs(lambda c: c.update(foo=1)), 'недопустимое поле foo')
+        self.has(self.card_errs(lambda c: c['process'].update(participants='НКС.помощник')), 'участники — список')
+        self.has(self.card_errs(lambda c: c['process'].update(metrics='время')), 'мерила — список')
+        self.has(self.card_errs(lambda c: c['process'].update(start=10)), 'начало (start) — код шага')
+        self.has(self.card_errs(lambda c: c.update(steps=[])), 'в процессе нет шагов')
+        self.has(self.card_errs(lambda c: c['steps'].append('шаг')), 'шаг — запись')
+        self.has(self.card_errs(lambda c: c['steps'][0].update(code='НКС-99.1')), 'код шага не вида')
+        self.has(self.card_errs(lambda c: c['steps'][0].update(function='исполнитель')), 'функция исполнитель не из списка')
+
+    def test_triggers_shapes(self):
+        self.has(self.card_errs(lambda c: c['process'].update(triggers={'event': 'created'})), 'triggers) — список')
+        self.has(self.card_errs(lambda c: c['process'].update(triggers=[{'event': 'created'}])), 'запись с event и start')
+        self.has(self.card_errs(lambda c: c['process'].update(triggers=[{'event': 'created', 'start': 'НКС-99.55'}])), 'на шаг НКС-99.55, которого нет')
+
+    def test_step_lists(self):
+        self.has(self.card_errs(lambda c: c['steps'][1].update(timeouts={})), 'сроки (timeouts) — список')
+        self.has(self.card_errs(lambda c: c['steps'][0].update(on_error='НКС-99.90')), 'on_error — раздел')
+        self.has(self.card_errs(lambda c: c['steps'][0].update(on_error={})), 'переход на шаг None, которого нет')
+        self.has(self.card_errs(lambda c: c['steps'][0]['outcomes'].append('ok')), 'исход — запись')
+
+    def test_split_join_jumps(self):
+        c = card.build(card.to_draft(load('nks-10.json')))
+        sp = next(s for s in c['steps'] if s['kind'] == 'split')
+        jn = next(s for s in c['steps'] if s['kind'] == 'join')
+        c1 = copy.deepcopy(c)
+        next(s for s in c1['steps'] if s['code'] == sp['code'])['branches'] = [sp['branches'][0], 'НКС-10.99']
+        self.has(card.check(c1)[0], 'переход на шаг НКС-10.99, которого нет')
+        c2 = copy.deepcopy(c)
+        next(s for s in c2['steps'] if s['code'] == sp['code'])['branches'] = [sp['branches'][0], sp['code']]
+        self.has(card.check(c2)[0], 'шаг ведёт сам в себя')
+        c3 = copy.deepcopy(c)
+        next(s for s in c3['steps'] if s['code'] == jn['code'])['branches'] = ['x', 'y']
+        self.has(card.check(c3)[0], 'у слияния нет')
+        c4 = copy.deepcopy(c)
+        next(s for s in c4['steps'] if s['code'] == jn['code']).pop('next')
+        self.has(card.check(c4)[0], 'переход на шаг None, которого нет')
+
+    def test_no_end_reachable(self):
+        def m(d):
+            d['steps'][3]['outs'] = [['ok', 'Принят', 20, True]]
+        self.has(self.errs(m), 'ни от одного входа не достигается конец')
+
+    def test_new_passport_rules(self):
+        base = {'code': 'ОП-033', 'title': 'Новая', 'stage': 'С1', 'max_stage': 'С2', 'owner': 'АРХ.руководитель'}
+
+        def with_op(**kw):
+            def m(d):
+                d['new_operations'] = [dict(base, **kw)]
+                d['steps'][0]['op'] = 'ОП-033'
+            return self.errs(m)[0]
+        self.assertEqual(with_op(), [])
+        self.has(with_op(owner='НКС.помощник'), 'владелец НКС.помощник — не роль человека')
+        self.has(with_op(stage='С3', max_stage='С1'), 'ступень С3 выше наибольшей С1')
+        self.has(with_op(stage='С5'), 'ступень С1, С2, С3 или С4')
+        self.has(with_op(title=' '), 'нужно название')
+        self.has(with_op(code='ОП-33'), 'код пишется как ОП-001')
+        self.has(with_op(version='1'), 'версия — целое число')
+
+    def test_new_passport_taken_number(self):
+        def m(d):
+            d['new_operations'] = [{'code': 'ОП-002', 'title': 'x', 'stage': 'С1', 'owner': 'АРХ.руководитель'}]
+        self.has(self.errs(m), 'паспорт ОП-002@1 уже есть в картотеке')
+
+    def test_disabled_roles_skipped(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as t:
+            f = os.path.join(t, 'r.txt')
+            with open(f, 'w', encoding='utf-8') as h:
+                h.write('- НКС.диспетчер · человек [выключена]\n- НКС.помощник · агент · наблюдатель\n')
+            self.assertEqual(card.load_roles(f), {'НКС.помощник': 'агент'})
 
     def test_main_exit_codes(self):
         import tempfile
