@@ -10,7 +10,7 @@ const read = (f) => readFileSync(join(dir, f), "utf8");
 
 // AC-1 (линии) заменён: очередь делится по репозиторию — test_t1435_dedal_op_take_2.mjs (круг 2 ревьюера).
 
-test("AC-2: start.md «Ранний выход» — выданная op_take уже твоя: «остановка», не «не беру»; следующую — op_take, не find_tasks «К разработке»", () => {
+test("AC-2: start.md «Ранний выход» — выданная op_take уже твоя: «остановка», не «не беру»; следующую — op_take, не find_tasks «К работе»", () => {
   const l = read("start.md").split("\n").find((x) => x.includes("**Ранний выход**")) ?? "";
   assert.match(l, /Выданная `op_take` уже твоя — «остановка» с причиной, не «не беру»/);
   assert.match(l, /Следующую — `op_take`/);

@@ -1,5 +1,5 @@
 // T-1307, ревьюер: пуш до PR сохраняет работу (CI на ветку без PR не идёт); подпись модели — пуш без upstream;
-// общий файл в take-task — остановка «слияние PR #N: общий файл», а не «К разработке» руками; version.yml — от последней смены версии.
+// общий файл в take-task — остановка «слияние PR #N: общий файл», а не «К работе» руками; version.yml — от последней смены версии.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -27,7 +27,7 @@ test("T-1307 ревьюер Б-2: подпись модели — без force-p
 test("T-1307 ревьюер: общий файл в take-task — остановка с причиной «слияние PR #N: общий файл», снимаешь сам; список PR — постранично", () => {
   const l = line(steps, "**Общие файлы с открытыми PR** (T-1307)");
   assert.match(l, /«Остановка» \(`stop\.md`\) с причиной «слияние PR #N: общий файл»/);
-  assert.doesNotMatch(l, /статус «К разработке»/, "«К разработке» конвейер не ставит (schedule.md п.4)");
+  assert.doesNotMatch(l, /статус «К работе»/, "«К работе» конвейер не ставит (schedule.md п.4)");
   assert.match(l, /gh api --paginate "repos\/<владелец>\/<репо>\/pulls\?state=open/);
   assert.doesNotMatch(l, /«Остановка», не угадываешь/, "сбой gh — не вопрос Q-…");
   assert.equal((stop.match(/«слияние PR #N: общий файл»/g) ?? []).length >= 3, true, "обе линии и возврат в п.4");
