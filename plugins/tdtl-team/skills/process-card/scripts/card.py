@@ -2,8 +2,9 @@
 """Карточка процесса по стандарту картотеки Studio (SP-45 40, версия 2; D-0186, D-0187; T-1489).
 
 Три команды, без сети и без записи вне указанного файла:
-  card.py build   черновик.json [карточка.json]  — черновик в короткой записи → карточка (JSON для set_process) + проверка
-  card.py check   карточка.json [--roles роли.json] — проверка карточки по разделу 7 стандарта (то же, что проверит база, кроме справочника)
+  card.py build   черновик.json [карточка.json]  — черновик → карточка (JSON для set_process; без файла — в вывод) + проверка
+  card.py check   карточка.json [--roles роли.json] — проверка правило за правилом как в базе (process_check, миграции 0098/0102);
+                  без --roles роли со справочником не сверяются (замечание), паспорта — по operations.json и new_operations
   card.py draft   карточка.json [черновик.json]  — обратно: карточка из картотеки → короткая запись для правки
 
 Короткая запись (черновик) — см. SKILL.md, раздел «Черновик». Паспорта операций берутся из operations.json рядом
@@ -21,7 +22,6 @@ DECISIONS = {'нет', 'вердикт', 'утверждение', 'приёмк
 EVENTS = {'created', 'queued', 'started', 'handoff', 'stopped', 'answered', 'wait_set', 'waiting', 'resumed', 'attempt_ended',
           'verdict', 'approval', 'released', 'merged', 'deployed', 'rolled_back', 'acceptance', 'cancelled', 'overdue', 'reminded',
           'spend', 'rules_changed', 'measurement', 'doc_accepted', 'doc_version_added', 'doc_copy_sent'}
-HUMAN_ONLY = {'Т2', 'Т3'}
 STAGES = {'С1', 'С2', 'С3', 'С4'}
 AFTER = re.compile(r'[1-9][0-9]{0,4}(m|h|d|wd)')
 FROM = {'step_start', 'first_request'}
@@ -42,9 +42,12 @@ def load_ops():
 
 # ---------------------------------------------------------------- черновик → карточка
 def build(draft, ops=None):
-    ops = dict(ops or load_ops())
-    for o in draft.get('new_operations', []):
-        ops[o['code']] = dict(o, version=o.get('version', 1))
+    """В operations идут только новые паспорта из new_operations: известные паспорта картотеки не отправляются,
+    иначе загрузка перезапишет их черновики в базе (api_set_process → api_set_passport)."""
+    known = ops if ops is not None else load_ops()
+    new = [dict(o, version=o.get('version', 1)) for o in draft.get('new_operations', [])]
+    ver_of = dict((c, o['version']) for c, o in known.items())
+    ver_of.update((o['code'], o['version']) for o in new)
     p = dict(draft['process'])
     code = p['code']
     p.setdefault('env', code.split('-')[0])
@@ -63,7 +66,7 @@ def build(draft, ops=None):
     proc['start'] = sc(code, p.get('start'))
     if p.get('triggers'):
         proc['triggers'] = [dict(event=e, start=sc(code, s), text=t) for e, s, t in p['triggers']]
-    steps, used = [], []
+    steps = []
     for s in draft['steps']:
         d = dict(code=sc(code, s['n']), title=s['title'])
         if 'end' in s:
@@ -73,10 +76,8 @@ def build(draft, ops=None):
         elif 'join' in s:
             d.update(kind='join', next=sc(code, s['join']))
         else:
-            op = s['op'].split('@')[0]
-            if op not in used:
-                used.append(op)
-            ver = ops[op]['version'] if op in ops else 1
+            op, _, ver = s['op'].partition('@')
+            ver = int(ver) if ver else ver_of.get(op, 1)
             dec = s.get('decision', 'нет')
             if isinstance(dec, dict):  # {"утверждение": "Т1"} или {"утверждение": null}
                 (dk, ak), = dec.items()
@@ -109,8 +110,7 @@ def build(draft, ops=None):
             d['was'] = w
         d.update(s.get('extra') or {})  # прочие поля шага как есть (из card.py draft)
         steps.append(d)
-    operations = [ops[c] for c in sorted(used) if c in ops]
-    return dict(process=proc, steps=steps, operations=operations)
+    return dict(process=proc, steps=steps, operations=new)
 
 
 # ---------------------------------------------------------------- карточка → черновик
@@ -142,7 +142,7 @@ def to_draft(card):
         elif k == 'join':
             d['join'] = n(s.get('next'))
         else:
-            d['op'] = s['operation'].split('@')[0]
+            d['op'] = s['operation']
             d['role'] = s['role']
             dec = s.get('decision') or {}
             d['decision'] = {dec['kind']: dec.get('approval_kind')} if dec.get('kind') == 'утверждение' else dec.get('kind', 'нет')
@@ -162,7 +162,7 @@ def to_draft(card):
             d['extra'] = extra
         out.append(d)
     known = load_ops()
-    new = [o for o in card.get('operations', []) if o['code'] not in known]
+    new = [o for o in card.get('operations') or [] if known.get(o['code'], {}).get('version') != o.get('version')]
     r = dict(process=dp, steps=out)
     if new:
         r['new_operations'] = new
@@ -170,124 +170,229 @@ def to_draft(card):
 
 
 # ---------------------------------------------------------------- проверка (раздел 7 стандарта)
-def check(card, roles=None):
-    """roles: None или {роль: исполнитель} из get_roles. Возвращает (ошибки, замечания)."""
+def _empty(v):
+    return v is None or v == '' or v == [] or v == {}
+
+
+def check(card, roles=None, known_ops=None):
+    """Проверка по функции базы process_check (tl-pm-demo, миграции 0098, 0102), правило за правилом.
+
+    roles: {роль: вид исполнителя} из get_roles (человек, агент, программа, …) или None — тогда роли со справочником
+    не сверяются и проверка говорит об этом замечанием. known_ops: паспорта картотеки {код: паспорт};
+    по умолчанию operations.json рядом. Возвращает (ошибки, замечания).
+    """
     err, warn = [], []
-    p, steps = card.get('process') or {}, card.get('steps') or []
-    ops = {'%s@%s' % (o['code'], o['version']): o for o in card.get('operations', [])}
+    if not isinstance(card, dict) or not isinstance(card.get('process'), dict) or not isinstance(card.get('steps'), list):
+        return ['Запись должна состоять из разделов process и steps'], []
+    p, steps = card['process'], card['steps']
+    known = known_ops if known_ops is not None else load_ops()
+    passports = {'%s@%s' % (o['code'], o['version']): o for o in known.values()}
+    for o in card.get('operations') or []:
+        passports['%s@%s' % (o.get('code'), o.get('version'))] = o
+    known_role = (lambda r: r in roles) if roles is not None else (lambda r: True)
+    human = (lambda r: roles.get(r) == 'человек') if roles is not None else (lambda r: True)
+    if roles is None:
+        warn.append('роли не сверены со справочником (кто человек, кто нет): запусти check с --roles')
+    # шапка
     for f in ('code', 'title', 'env', 'area', 'version', 'owner', 'trigger', 'result', 'start', 'participants', 'metrics'):
-        if p.get(f) in (None, '', []):
+        if _empty(p.get(f)):
             err.append('процесс: нет поля %s' % f)
-    if p.get('env') not in ENVS:
-        err.append('процесс: среда не из списка')
+    if p.get('title') and not str(p['title']).strip():
+        err.append('процесс: нет поля title')
+    if not isinstance(p.get('trigger'), dict) or not p['trigger'].get('event'):
+        err.append('процесс: вход (trigger) — раздел с событием event из закрытого списка')
+    elif p['trigger']['event'] not in EVENTS:
+        err.append('процесс: события %s нет в закрытом списке док. 12' % p['trigger']['event'])
+    if not isinstance(p.get('result'), dict):
+        err.append('процесс: результат (result) — раздел с текстом и подтверждением')
+    if not isinstance(p.get('participants'), list):
+        err.append('процесс: участники — список ролей с функцией')
+    if not isinstance(p.get('metrics'), list):
+        err.append('процесс: мерила — список')
+    if not isinstance(p.get('start'), str):
+        err.append('процесс: начало (start) — код шага')
+    code = p.get('code')
+    if not isinstance(code, str) or not re.fullmatch(r'(СТД|ФАБ|АРХ|НКС|ОРД|ОБЩ)-[0-9]{2,3}', code):
+        err.append('процесс: код пишется как «среда-номер»: НКС-05')
+        code = '[А-Я]{3}-[0-9]{2,3}'
+        code_re = code
+    else:
+        code_re = re.escape(code)
+        if code.split('-')[0] != p.get('env'):
+            err.append('процесс: приставка кода %s не совпадает со средой %s' % (code, p.get('env')))
     if p.get('area') not in AREAS:
-        err.append('процесс: область не из списка')
-    if p.get('status') == 'утверждена' and not p.get('approved_by'):
-        err.append('процесс: утверждена без ссылки на утверждение')
-    for t in [p.get('trigger')] + list(p.get('triggers') or []):
-        if t and t.get('event') not in EVENTS:
-            err.append('процесс: событие %s не из закрытого списка док. 12' % t.get('event'))
+        err.append('процесс: область «разработка» или «бизнес»')
+    v = p.get('version')
+    if not isinstance(v, int) or isinstance(v, bool) or not 1 <= v <= 999999:
+        err.append('процесс: версия — целое число от 1 до 999999')
+    if p.get('env') == 'НКС' and not p.get('module'):
+        err.append('процесс: у среды НКС нужен модуль: «ядро» или имя модуля')
+    if p.get('env') in ('СТД', 'ФАБ', 'АРХ') and p.get('module'):
+        err.append('процесс: у сред СТД, ФАБ и АРХ модуля нет')
+    if p.get('owner') and not (known_role(p['owner']) and human(p['owner'])):
+        err.append('процесс: владелец %s — не роль человека из справочника' % p['owner'])
+    for x in p.get('participants') if isinstance(p.get('participants'), list) else []:
+        if not isinstance(x, dict):
+            err.append('участник — запись с ролью и функцией')
+            continue
+        if not known_role(x.get('role')):
+            err.append('участник: роли %s нет в справочнике' % x.get('role'))
+        if x.get('function') not in FUNCS:
+            err.append('участник %s: функция %s не из списка' % (x.get('role'), x.get('function')))
     if not p.get('acceptor_role'):
         warn.append('процесс: принимающий не назван')
-    human = lambda r: roles.get(r) == 'человек' if roles is not None else ('программа' not in r and 'помощник' not in r)
-    def role_ok(where, r):
-        if roles is not None and r not in roles:
-            err.append('%s: роль %s не из справочника' % (where, r))
-    for x in p.get('participants', []):
-        role_ok('участник', x.get('role'))
-        if x.get('function') not in FUNCS:
-            err.append('участник: функция %s не из списка' % x.get('function'))
-    if p.get('acceptor_role'):
-        role_ok('принимающий', p['acceptor_role'])
-        if not human(p['acceptor_role']):
-            err.append('процесс: принимающий %s не человек' % p['acceptor_role'])
-    codes = [s.get('code') for s in steps]
-    if len(codes) != len(set(codes)):
-        err.append('коды шагов повторяются')
-    by = {s.get('code'): s for s in steps}
-    starts = [p.get('start')] + [t.get('start') for t in p.get('triggers') or []]
-    for st in starts:
-        if st not in by:
-            err.append('вход указывает на несуществующий шаг %s' % st)
-        elif by[st].get('kind') == 'end':
-            err.append('вход указывает на конец %s' % st)
+    elif not (known_role(p['acceptor_role']) and human(p['acceptor_role'])):
+        err.append('процесс: принимающий %s — не роль человека' % p['acceptor_role'])
+    if not steps:
+        return err + ['в процессе нет шагов'], warn
+    codes, ends = [], set()
+    for s in steps:
+        if not isinstance(s, dict):
+            return err + ['шаг — запись с кодом, названием и видом'], warn
+        c = s.get('code') or '?'
+        if not re.fullmatch(code_re + r'\.[0-9]{2}', str(c)):
+            err.append('%s: код шага не вида <процесс>.NN' % c)
+        if c in codes:
+            err.append('%s: код шага повторяется' % c)
+        codes.append(c)
+        if s.get('kind') == 'end':
+            ends.add(c)
+    if p.get('start') not in codes:
+        err.append('процесс: начало %s указывает на шаг, которого нет' % p.get('start'))
+    starts = [p.get('start')]
+    tr = p.get('triggers')
+    if tr is not None:
+        if not isinstance(tr, list):
+            err.append('процесс: дополнительные входы (triggers) — список')
+            tr = []
+        for x in tr:
+            if not isinstance(x, dict) or not isinstance(x.get('event'), str) or not isinstance(x.get('start'), str):
+                err.append('процесс: дополнительный вход — запись с event и start')
+                continue
+            if x['event'] not in EVENTS:
+                err.append('процесс: дополнительный вход: события %s нет в закрытом списке' % x['event'])
+            if x['start'] not in codes:
+                err.append('процесс: дополнительный вход указывает на шаг %s, которого нет' % x['start'])
+            elif x['start'] in ends:
+                err.append('процесс: дополнительный вход указывает на конец %s' % x['start'])
+            else:
+                starts.append(x['start'])
+    has = lambda s, *ks: any(s.get(k) is not None for k in ks)
     nxt = {}
     for s in steps:
-        c, k = s.get('code'), s.get('kind')
-        if not re.fullmatch(re.escape(str(p.get('code'))) + r'\.\d{2}', str(c)):
-            err.append('%s: код не вида <процесс>.NN' % c)
-        if not s.get('title'):
-            err.append('%s: нет названия' % c)
+        c, k = s.get('code') or '?', s.get('kind')
+        nxt[c] = []
+        if not str(s.get('title') or '').strip():
+            err.append('%s: нет названия шага' % c)
         if k == 'end':
+            if has(s, 'outcomes', 'timeouts', 'on_error'):
+                err.append('%s: у конца не бывает исходов, сроков и перехода по ошибке' % c)
             if s.get('outcome') not in ('done', 'cancelled'):
-                err.append('%s: у конца нет исхода done или cancelled' % c)
-            nxt[c] = []
+                err.append('%s: у конца нужен исход done или cancelled' % c)
             continue
-        if k == 'split':
-            b = s.get('branches') or []
-            if len(b) < 2:
-                err.append('%s: у развилки меньше двух веток' % c)
-            nxt[c] = list(b)
-        elif k == 'join':
-            if not s.get('next'):
-                err.append('%s: у слияния нет next' % c)
-            nxt[c] = [s.get('next')]
-        elif k == 'task':
-            if 'branches' in s or 'next' in s:
-                err.append('%s: у задачи нет полей branches и next' % c)
-            role_ok(c, s.get('role'))
-            if not s.get('role'):
-                err.append('%s: нет роли' % c)
-            if s.get('function') not in FUNCS:
-                err.append('%s: функция не из списка' % c)
-            if s.get('operation') not in ops:
-                err.append('%s: паспорт %s не найден в operations' % (c, s.get('operation')))
-            dec = s.get('decision') or {}
-            if dec.get('kind') not in DECISIONS:
-                err.append('%s: вид решения не из списка' % c)
-            if dec.get('kind') == 'утверждение':
-                ak = dec.get('approval_kind')
-                if not ak:
-                    warn.append('%s: утверждение без вида из док. 14' % c)
-                if not human(s.get('role', '')):
-                    err.append('%s: утверждение ставит не человек' % c)
-            outs = s.get('outcomes') or []
-            if not outs:
-                err.append('%s: нет исходов' % c)
-            tos = s.get('timeouts') or []
-            oc = [o.get('code') for o in outs] + [t.get('code') for t in tos]
-            if len(oc) != len(set(oc)):
-                err.append('%s: коды исходов повторяются' % c)
-            for t in tos:
-                if not AFTER.fullmatch(str(t.get('after'))):
-                    err.append('%s: срок %s не вида 15m, 24h, 2d, 10wd' % (c, t.get('after')))
-                if t.get('from') not in FROM:
-                    err.append('%s: срок считается не от step_start или first_request' % c)
-            nxt[c] = [o.get('next') for o in outs + tos] + ([s['on_error'].get('next')] if s.get('on_error') else [])
+        if k in ('split', 'join'):
+            other = 'next' if k == 'split' else 'branches'
+            if has(s, 'outcomes', 'timeouts', 'on_error', 'role', 'operation', 'function', 'decision', other):
+                err.append('%s: у %s нет исполнителя, решения, исходов, сроков и %s' % (c, 'развилки' if k == 'split' else 'слияния', other))
+            if k == 'split':
+                b = s.get('branches')
+                if not isinstance(b, list) or len(b) < 2:
+                    err.append('%s: у развилки нужны хотя бы две ветки' % c)
+                    b = b if isinstance(b, list) else []
+                seen_b = []
+                for n in b:
+                    if n in seen_b:
+                        err.append('%s: ветка %s повторяется' % (c, n))
+                    seen_b.append(n)
+                nxt[c] = list(b)
+            else:
+                nxt[c] = [s.get('next')]
+        elif k != 'task':
+            err.append('%s: вид шага task, split, join или end' % c)
+            continue
         else:
-            err.append('%s: вид шага %s не из списка' % (c, k))
-            nxt[c] = []
+            if has(s, 'branches', 'next'):
+                err.append('%s: ветки и next пишутся только у развилки и слияния' % c)
+            r = s.get('role')
+            if not r or not known_role(r):
+                err.append('%s: роли %s нет в справочнике' % (c, r))
+            if s.get('function') not in FUNCS:
+                err.append('%s: функция %s не из списка' % (c, s.get('function')))
+            op = s.get('operation')
+            if not isinstance(op, str) or not re.fullmatch(r'ОП-[0-9]{3}@[1-9][0-9]{0,5}', op):
+                err.append('%s: паспорт пишется как «ОП-001@1»' % c)
+            elif op not in passports:
+                err.append('%s: паспорта %s нет в картотеке (operations.json) и в new_operations' % (c, op))
+            elif not passports[op].get('max_stage'):
+                warn.append('%s: у паспорта %s не утверждена наибольшая ступень' % (c, op))
+            dec = s.get('decision') if isinstance(s.get('decision'), dict) else {}
+            dk, ak = dec.get('kind'), dec.get('approval_kind')
+            if dk not in DECISIONS:
+                err.append('%s: вид решения нет, вердикт, утверждение или приёмка' % c)
+            elif dk == 'утверждение':
+                if ak is None:
+                    warn.append('%s: утверждение без вида из док. 14' % c)
+                elif not re.fullmatch(r'[А-Я][0-9]{1,2}', str(ak)):
+                    err.append('%s: вид утверждения пишется как Т2 или А1, а не %s' % (c, ak))
+                if not (known_role(r) and human(r)):
+                    err.append('%s: утверждение ставит только человек' % c)
+            elif dk == 'приёмка' and not (known_role(r) and human(r)):
+                err.append('%s: приёмку ставит только человек' % c)
+            if dk != 'утверждение' and ak is not None:
+                err.append('%s: вид утверждения указан, а решение не утверждение' % c)
+            outs, tos, oe = s.get('outcomes'), s.get('timeouts'), s.get('on_error')
+            if not isinstance(outs, list) or not outs:
+                err.append('%s: у шага нет исходов' % c)
+                outs = outs if isinstance(outs, list) else []
+            if tos is not None and not isinstance(tos, list):
+                err.append('%s: сроки (timeouts) — список' % c)
+                tos = []
+            if oe is not None and not isinstance(oe, dict):
+                err.append('%s: on_error — раздел с переходом next' % c)
+                oe = None
+            oc = []
+            for o, f in [(o, 'исход') for o in outs] + [(o, 'срок') for o in (tos or [])]:
+                if not isinstance(o, dict):
+                    err.append('%s: %s — запись с кодом и переходом' % (c, f))
+                    continue
+                oco = o.get('code')
+                if not isinstance(oco, str) or not re.fullmatch(r'[a-z][a-z0-9_]*', oco):
+                    err.append('%s: код исхода %s — латиница, цифры и подчёркивание' % (c, oco))
+                elif oco in oc:
+                    err.append('%s: код исхода %s повторяется' % (c, oco))
+                oc.append(oco)
+                if f == 'срок':
+                    if not isinstance(o.get('after'), str) or not AFTER.fullmatch(o['after']):
+                        err.append('%s: срок %s пишется как 15m, 24h, 2d или 10wd' % (c, o.get('after')))
+                    if o.get('from') not in FROM:
+                        err.append('%s: срок считается от step_start или first_request' % c)
+                else:
+                    if 'after' in o:
+                        err.append('%s: исход %s: срок пишется в timeouts, не в исходах' % (c, oco))
+                    if not isinstance(o.get('text'), str) or not o['text'].strip():
+                        err.append('%s: у исхода %s нет текста для человека' % (c, oco))
+                nxt[c].append(o.get('next'))
+            if oe:
+                nxt[c].append(oe.get('next'))
         for x in nxt[c]:
-            if x not in by:
-                err.append('%s: переход на несуществующий шаг %s' % (c, x))
-            if x == c:
+            if x not in codes:
+                err.append('%s: переход на шаг %s, которого нет' % (c, x))
+            elif x == c:
                 err.append('%s: шаг ведёт сам в себя' % c)
-    for o in card.get('operations', []):
+    for o in card.get('operations') or []:
         if o.get('stage') not in STAGES:
             err.append('%s: ступень не из списка' % o.get('code'))
-        if not o.get('max_stage'):
-            warn.append('%s: наибольшая ступень не утверждена' % o.get('code'))
-    seen, todo = set(), [s for s in starts if s in by]
+    seen, todo = set(), [s for s in starts if s in codes]
     while todo:
         c = todo.pop()
-        if c in seen or c not in by:
+        if c in seen or c not in nxt:
             continue
         seen.add(c)
-        todo.extend(nxt.get(c, []))
+        todo.extend(nxt[c])
     for c in codes:
         if c not in seen:
             err.append('%s: шаг недостижим ни от одного входа' % c)
-    if not any(by[c].get('kind') == 'end' for c in seen):
+    if not seen & ends:
         err.append('ни от одного входа не достигается конец')
     return err, warn
 
@@ -300,15 +405,16 @@ def summary(card):
         sum(len(s.get('timeouts', [])) for s in t), len(card.get('operations', [])))
 
 
-def report(card, roles=None):
+def report(card, roles=None, out=None):
+    out = out or sys.stdout
     err, warn = check(card, roles)
-    print(summary(card))
-    print('ошибок: %d' % len(err))
+    print(summary(card), file=out)
+    print('ошибок: %d' % len(err), file=out)
     for e in err:
-        print('  ОШИБКА', e)
-    print('замечаний: %d' % len(warn))
+        print('  ОШИБКА', e, file=out)
+    print('замечаний: %d' % len(warn), file=out)
     for w in warn:
-        print('  замечание', w)
+        print('  замечание', w, file=out)
     return 1 if err else 0
 
 
@@ -327,11 +433,22 @@ def write(obj, path):
 
 
 def load_roles(path):
-    """get_roles, сохранённый как JSON: список {role, performer} или словарь {роль: исполнитель}."""
-    r = read(path)
+    """Справочник ролей: вывод get_roles как есть (строки «- роль · вид · функции»), словарь {роль: вид} в JSON
+    или список {role, kind} в JSON."""
+    with open(path, encoding='utf-8') as f:
+        text = f.read()
+    try:
+        r = json.loads(text)
+    except ValueError:
+        r = {}
+        for line in text.splitlines():
+            parts = [x.strip() for x in line.strip().lstrip('-').split('·')]
+            if len(parts) >= 2 and '.' in parts[0]:
+                r[parts[0]] = parts[1]
+        return r
     if isinstance(r, dict):
         return r
-    return {x.get('role') or x.get('code'): x.get('performer') or x.get('kind') for x in r}
+    return {x.get('role') or x.get('code'): x.get('kind') or x.get('performer') for x in r}
 
 
 def main(argv):
@@ -352,9 +469,7 @@ def main(argv):
     card = build(read(src)) if cmd == 'build' else read(src)
     if cmd == 'build':
         write(card, out)
-        if not out:
-            return 0
-    return report(card, roles)
+    return report(card, roles, sys.stderr if cmd == 'build' and not out else sys.stdout)
 
 
 if __name__ == '__main__':
