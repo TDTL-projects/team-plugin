@@ -61,7 +61,7 @@ class Build(unittest.TestCase):
 
     def test_roundtrip_real_cards(self):
         # Карточки из картотеки 18.12.2026 (cards-v3): обратно в черновик и снова в карточку — то же самое.
-        for name in ('НКС-12.json', 'НКС-10.json'):
+        for name in ('nks-12.json', 'nks-10.json'):
             c = load(name)
             c2 = card.build(card.to_draft(c))
             self.assertEqual(norm(c['process']), norm(c2['process']), name)
@@ -69,7 +69,7 @@ class Build(unittest.TestCase):
             self.assertEqual(card.check(c2)[0], [], name)
 
     def test_split_join_and_triggers(self):
-        c = card.build(card.to_draft(load('НКС-10.json')))
+        c = card.build(card.to_draft(load('nks-10.json')))
         kinds = {s['kind'] for s in c['steps']}
         self.assertTrue({'split', 'join'} <= kinds)
         self.assertTrue(c['process']['triggers'])
