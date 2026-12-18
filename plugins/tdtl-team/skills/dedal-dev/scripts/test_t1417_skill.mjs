@@ -18,7 +18,7 @@ const part = (text, head) => {
   return text.slice(i, j < 0 ? undefined : j);
 };
 
-test("AC-4: запуск задачи (SKILL.md, start.md, task.md, tracker.md) — не больше 35 000 байт (было 43 141)", () => {
+test("AC-4: запуск задачи (SKILL.md, start.md, task.md, tracker.md) — не больше 35 000 байт (было 43 068)", () => {
   const n = ["SKILL.md", "start.md", "task.md", "tracker.md"].reduce((a, f) => a + size(f), 0);
   assert.ok(n <= 35000, `${n}`);
 });
@@ -37,7 +37,7 @@ test("AC-4: пп.1–3 режима «задача» — файл по случ�
 test("AC-3: начало и конец запуска — dev_run start/end с run_key; текстом «запуск начат» Дедал не пишет", () => {
   const core = read("SKILL.md"), start = read("start.md");
   assert.match(core, /начало — вызов `dev_run` `action: start` до первой роли/);
-  assert.match(part(core, "Конец запуска"), /затем `dev_run` `action: end` \(тот же `run_key`\): конец запуска диспетчер узнаёт по вызову/);
+  assert.match(part(core, "Конец запуска"), /затем `dev_run` `action: end` \(те же `run_key` и `task_id`\): конец запуска диспетчер узнаёт по вызову/);
   assert.match(start, /7\. \*\*Начало запуска\*\* — `dev_run` `action: start` \(`run_key`, `task_id`, `started_at` из шага 1\)/);
   assert.match(read("fast.md"), /`dev_run` `action: start`/);
   for (const f of ["SKILL.md", "start.md", "task.md", "fast.md", "tracker.md"]) {
@@ -51,10 +51,16 @@ test("AC-2: разбор листа Голема — исходы set_finding_ou
   const g = part(read("golem-sheet.md"), "Находки — в трекере (T-1417)");
   for (const a of ["`set_finding_outcome`", "`task_pack`", "«не разобрана»", "«в задачу»", "«дубль»", "«так задумано»", "«номер позже»"])
     assert.ok(g.includes(a), `нет ${a}`);
-  assert.match(g, /Лист разобран, когда в `task_pack` у него нет «не разобрана»; комментарий «разобран» не пишешь/);
+  // круг 1: комментарий «разобран» остаётся — по нему диспетчер гасит golem_list; поиск по нему (повтор Големом) убран
+  assert.match(g, /Лист разобран, когда в `task_pack` у него нет «не разобрана», — комментарий[^\n]*«Дедал: лист Голема разобран — доделки: T-…, T-…»[^\n]*гасит повод `golem_list`/);
+  // круг 1: находок в трекере нет или меньше строк таблицы — Дедал вносит недостающие сам
+  assert.match(g, /строки нет в трекере \(сбой Голема, лист до T-1417\) — вносишь сам `add_finding` по таблице/);
+  assert.match(read("start.md"), /Лист без твоего комментария «разобран»/);
+  // круг 1: повтор находки, по которой ждут ответа, — «дубль», новое не заводишь
+  assert.match(g, /«номер позже» \(ждёт ответа Q-… или пачки Даниилу\) — «дубль», новое не заводишь/);
   const all = ["golem-sheet.md", "start.md", "task.md", "SKILL.md"].map(read).join("\n");
   assert.doesNotMatch(all, /F3 — не F30/);
-  assert.doesNotMatch(all, /«Дедал: лист Голема разобран/);
+  assert.doesNotMatch(all, /text «Дедал: лист Голема разобран»/);
   assert.doesNotMatch(all, /`include_closed`, сначала без `in`/);
   assert.doesNotMatch(all, /\*\*Метка находки Голема\*\*/);
 });
@@ -68,4 +74,5 @@ test("AC-1: Голем вносит каждую находку листа add_f
   assert.match(p4, /Находки блока «Уже решено» не вносишь/);
   assert.match(s, /Дедал разбирает находки из трекера/);
   assert.doesNotMatch(s, /пока он читает листы только оттуда/);
+  assert.match(s, /В трекер пишешь только журнал, комментарии и находки \(`add_finding`, п\.4\)/);   // круг 1
 });
