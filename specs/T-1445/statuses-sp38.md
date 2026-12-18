@@ -9,4 +9,8 @@
   коннектор принимает оба). Переписать их - отдельной правкой правил слияния по слову Ерлана.
 
 ## Проверки
+Было: «Гонять: ci». Стало: то же. Изменённые тесты прежних задач - только переименование статусов по СП-38, утверждения и сила проверки прежние
+(с обеих сторон, включая отрицательные): test_t0867_skill.mjs, test_t1042_skill.mjs, test_t1307_review.mjs, test_t1311_slim.mjs,
+test_t1380_defer.mjs, test_t1417_skill.mjs, test_t1435_dedal_op_take.mjs, take-task/scripts/test_lane_gate_13.mjs,
+take-task/scripts/test_t1311_take_task.mjs, test_t1337_skill.mjs, test_t1337b_skill.mjs, test_t1345b_skill.mjs, fixtures/SKILL.before-T-1140.txt.
 Гонять: ci
