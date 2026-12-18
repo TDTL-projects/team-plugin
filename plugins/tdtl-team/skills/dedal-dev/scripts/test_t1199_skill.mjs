@@ -27,9 +27,9 @@ test("dev-checker — только вопрос без вердикта, в тр
 });
 
 test("просьбы начинаются ровно с «Астерион, », зерно — seed_check и конец запуска записью вида «ход»", () => {
-  const asks = [...read("task.md").matchAll(/«Астерион, [^»]/g), ...read("wave.md").matchAll(/«Астерион, [^»]/g)];
+  const asks = [...read("task.md").matchAll(/«Астерион, [^»]/g), ...read("seed.md").matchAll(/«Астерион, [^»]/g), ...read("wave.md").matchAll(/«Астерион, [^»]/g)];
   assert.ok(asks.length >= 8, `просьб в task.md и wave.md: ${asks.length}`);
-  const p3 = read("task.md").split("\n").find((l) => l.startsWith("**3. Проверка до кода"));
+  const p3 = read("seed.md").split("\n").find((l) => l.startsWith("**3. Проверка до кода"));   // T-1417: пп.1–3 — seed.md
   assert.match(p3, /`seed_check`/);
   assert.match(p3, /записью вида «ход» «Дедал: запуск закончен — /);
   assert.match(p3, /не «остановка»/);
