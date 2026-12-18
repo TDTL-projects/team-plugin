@@ -170,6 +170,11 @@ def to_draft(card):
 
 
 # ---------------------------------------------------------------- проверка (раздел 7 стандарта)
+def _key(v):
+    """Код шага или переход для сравнения: не строка (список, словарь) — текстом, чтобы проверка назвала место, а не упала."""
+    return v if v is None or isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+
+
 def _empty(v):
     return v is None or v == '' or v == [] or v == {}
 
@@ -278,7 +283,7 @@ def check(card, roles=None, known_ops=None):
     for s in steps:
         if not isinstance(s, dict):
             return err + ['шаг — запись с кодом, названием и видом'], warn
-        c = s.get('code') or '?'
+        c = _key(s.get('code')) or '?'
         if not re.fullmatch(code_re + r'\.[0-9]{2}', str(c)):
             err.append('%s: код шага не вида <процесс>.NN' % c)
         if c in codes:
@@ -309,7 +314,7 @@ def check(card, roles=None, known_ops=None):
     has = lambda s, *ks: any(s.get(k) is not None for k in ks)
     nxt = {}
     for s in steps:
-        c, k = s.get('code') or '?', s.get('kind')
+        c, k = _key(s.get('code')) or '?', s.get('kind')
         nxt[c] = []
         if not str(s.get('title') or '').strip():
             err.append('%s: нет названия шага' % c)
@@ -403,6 +408,7 @@ def check(card, roles=None, known_ops=None):
                 nxt[c].append(o.get('next'))
             if oe is not None:
                 nxt[c].append(oe.get('next'))
+        nxt[c] = [_key(x) for x in nxt[c]]
         for x in nxt[c]:
             if x not in codes:
                 err.append('%s: переход на шаг %s, которого нет' % (c, x))

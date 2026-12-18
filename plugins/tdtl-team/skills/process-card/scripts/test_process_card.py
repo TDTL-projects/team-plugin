@@ -248,6 +248,18 @@ class Check(unittest.TestCase):
         self.has(self.card_errs(lambda c: c['steps'][0].update(code='НКС-99.1')), 'код шага не вида')
         self.has(self.card_errs(lambda c: c['steps'][0].update(function='исполнитель')), 'функция исполнитель не из списка')
 
+    def test_result_and_participant_records(self):
+        self.has(self.card_errs(lambda c: c['process'].update(result='готово')), 'результат (result) — раздел')
+        self.has(self.card_errs(lambda c: c['process']['participants'].append('x')), 'участник — запись с ролью и функцией')
+
+    def test_operations_records(self):
+        self.has(self.card_errs(lambda c: c.update(operations={'code': 'ОП-033'})), 'operations — список паспортов')
+        self.has(self.card_errs(lambda c: c.update(operations=['ОП-033'])), 'паспорт — запись')
+
+    def test_non_string_jump_named_not_crash(self):
+        self.has(self.card_errs(lambda c: c['steps'][0]['outcomes'][0].update(next=['a'])), 'переход на шаг ["a"], которого нет')
+        self.has(self.card_errs(lambda c: c['steps'][0].update(code=['x'])), 'код шага не вида')
+
     def test_triggers_shapes(self):
         self.has(self.card_errs(lambda c: c['process'].update(triggers={'event': 'created'})), 'triggers) — список')
         self.has(self.card_errs(lambda c: c['process'].update(triggers=[{'event': 'created'}])), 'запись с event и start')
