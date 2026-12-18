@@ -8,12 +8,7 @@ import { fileURLToPath } from "node:url";
 const dir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (f) => readFileSync(join(dir, f), "utf8");
 
-test("AC-1: task.md п.4 — из очереди op_take роли ФАБ.ведущий со своими линиями; take_for_dev и op_step не зовёшь", () => {
-  const l = read("task.md").split("\n").find((x) => x.startsWith("**4. Взять.**")) ?? "";
-  assert.match(l, /Из очереди — `op_take` \(`role: ФАБ\.ведущий`, `line: НКС, СТД`\)/);
-  assert.match(l, /`take_for_dev` и `op_step` не зовёшь/);
-  assert.match(l, /Названную — `take_for_dev T-…`/);
-});
+// AC-1 (линии) заменён: очередь делится по репозиторию — test_t1435_dedal_op_take_2.mjs (круг 2 ревьюера).
 
 test("AC-2: start.md «Ранний выход» — выданная op_take уже твоя: «остановка», не «не беру»; следующую — op_take, не find_tasks «К разработке»", () => {
   const l = read("start.md").split("\n").find((x) => x.includes("**Ранний выход**")) ?? "";
@@ -27,7 +22,7 @@ test("AC-3: start.md — «нет зоны» идёт «Ранним выход�
   const s = read("start.md");
   assert.match(s, /Нет зоны — «Ранний выход» с причиной «нет зоны»/);
   const z = s.split("\n").find((x) => x.includes("**Готовое зерно**")) ?? "";
-  assert.match(z, /очередь \(`op_queue`\) пуста/);
+  assert.match(z, /очередь \(`op_queue`, `task.md` п\.4\) пуста/);
 });
 
 test("AC-4: take-task/steps.md п.1 — Дедал при общем файле идёт «Ранним выходом», без «карточку не трогает»", () => {
