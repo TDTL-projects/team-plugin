@@ -30,6 +30,11 @@ README — строка о хуке. Тексты dedal-dev не трогаю: �
 - MCP: признак репозитория — поле `repo`, если есть.
 - Пределы (как у guard-tests): метка через переменную, экранированный JSON в `--input` и GraphQL хук не видит — он от честной ошибки, не от обхода.
 
+## Круг 2 ревьюера (замок tests-3.lock)
+- Правило о метке — по разбору оболочки (`shellSplit`): простые команды и разделители вне кавычек и `$( )`; метку ставит простая команда `gh pr|issue create|edit` с флагом `--label`/`-l`/`--add-label` (любым из нескольких, значение — список через запятую) или `gh api …/labels` (не DELETE) с полем `labels[]=автослияние` в любом месте или JSON "labels". Слово «автослияние» в названии или теле — не постановка.
+- label-gate засчитывается, только если от него до постановки цепочка из одних `&&`; `||`, `;`, `|`, `&` (фон), перевод строки — разрыв.
+- MCP: `repo` полным именем тоже узнаётся. Список WRITES ведётся руками (как в коннекторе на 18.12): новый пишущий инструмент коннектора хук пропустит, пока его не впишут.
+
 ## Проверки
 Гонять: node (hooks/test_guard_run.mjs, hooks/test_guard_tests.mjs, все test_*.mjs/js кроме bpmn), python
-Тесты: `plugins/tdtl-team/hooks/test_guard_run.mjs` (замок tests.lock); `plugins/tdtl-team/hooks/test_guard_run_2.mjs` (замок tests-2.lock).
+Тесты: `plugins/tdtl-team/hooks/test_guard_run.mjs` (замок tests.lock); `plugins/tdtl-team/hooks/test_guard_run_2.mjs` (замок tests-2.lock); `plugins/tdtl-team/hooks/test_guard_run_3.mjs` (замок tests-3.lock).

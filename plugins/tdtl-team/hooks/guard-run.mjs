@@ -116,34 +116,100 @@ function cwdTradelab(start) {
   }
 }
 
+// Разбор команды оболочки: простые команды и разделители между ними (&&, ||, ;, |, &, перевод строки) вне кавычек и $( ), `…`;
+// слова — с кавычками снятыми. Для правила о метке хватает: подстановки и переменные не раскрываются.
+export function shellSplit(cmd) {
+  const cmds = [], seps = [];
+  let words = [], w = "", has = false, i = 0;
+  const endWord = () => { if (has) words.push(w); w = ""; has = false; };
+  const endCmd = (sep) => { endWord(); cmds.push(words); words = []; if (sep !== undefined) seps.push(sep); };
+  while (i < cmd.length) {
+    const c = cmd[i];
+    if (c === "\\" && i + 1 < cmd.length) { if (cmd[i + 1] !== "\n") { w += cmd[i + 1]; has = true; } i += 2; continue; }
+    if (c === "'") { const k = cmd.indexOf("'", i + 1); const e = k < 0 ? cmd.length : k; w += cmd.slice(i + 1, e); has = true; i = e + 1; continue; }
+    if (c === '"') {
+      let k = i + 1;
+      while (k < cmd.length && cmd[k] !== '"') { if (cmd[k] === "\\") k++; else if (cmd[k] === "$" && cmd[k + 1] === "(") k = skipParen(cmd, k + 1) - 1; k++; }
+      w += cmd.slice(i + 1, Math.min(k, cmd.length)); has = true; i = k + 1; continue;
+    }
+    if (c === "$" && cmd[i + 1] === "(") { const k = skipParen(cmd, i + 1); w += cmd.slice(i, k); has = true; i = k; continue; }
+    if (c === "`") { const k = cmd.indexOf("`", i + 1); const e = k < 0 ? cmd.length : k; w += cmd.slice(i, e + 1); has = true; i = e + 1; continue; }
+    if (c === "#" && !has) { const k = cmd.indexOf("\n", i); i = k < 0 ? cmd.length : k; continue; }
+    const two = cmd.slice(i, i + 2);
+    if (two === "&&" || two === "||") { endCmd(two); i += 2; continue; }
+    if (c === ";" || c === "\n") { endCmd(";"); i++; continue; }
+    if (c === "|") { endCmd("|"); i++; continue; }
+    if (c === "&" && cmd[i + 1] !== ">" && cmd[i - 1] !== ">") { endCmd("&"); i++; continue; }
+    if (c === " " || c === "\t") { endWord(); i++; continue; }
+    w += c; has = true; i++;
+  }
+  endCmd();
+  return { cmds, seps };
+}
+function skipParen(cmd, open) {   // open — индекс «(»; вернёт индекс после парной «)»
+  let d = 0, i = open;
+  for (; i < cmd.length; i++) {
+    const c = cmd[i];
+    if (c === "'") { const k = cmd.indexOf("'", i + 1); i = k < 0 ? cmd.length : k; continue; }
+    if (c === "(") d++;
+    else if (c === ")" && --d === 0) return i + 1;
+  }
+  return cmd.length;
+}
+
+const hasLabel = (v) => String(v).split(",").map((x) => x.trim()).includes(LABEL);
+// Ставит ли простая команда метку «автослияние»: gh pr|issue create|edit с --label/-l/--add-label (любой из флагов, списком через запятую);
+// gh api …/labels (не DELETE) с полем labels[]=автослияние (-f, -F, --field, --raw-field) или JSON "labels" в той же команде.
+export function addsLabel(words, raw) {
+  if (words[0] !== "gh") return false;
+  const rest = words.slice(1);
+  if (rest.includes("api")) {
+    const endpoint = rest.find((x) => /(^|\/)labels\/?$/.test(x));
+    if (!endpoint) return false;
+    const mi = rest.findIndex((x) => x === "-X" || x === "--method");
+    if (mi >= 0 && /^delete$/i.test(rest[mi + 1] ?? "")) return false;
+    for (let k = 0; k < rest.length; k++) {
+      const f = rest[k];
+      if (["-f", "-F", "--field", "--raw-field"].includes(f) && /^labels\[\]=/.test(rest[k + 1] ?? "") && hasLabel(rest[k + 1].slice(9))) return true;
+      if (/^--(raw-)?field=labels\[\]=/.test(f) && hasLabel(f.replace(/^--(raw-)?field=labels\[\]=/, ""))) return true;
+    }
+    return /"labels"\s*:\s*\[[^\]]*автослияние/.test(raw);
+  }
+  if (!rest.some((x) => x === "pr" || x === "issue") || !rest.some((x) => x === "create" || x === "edit")) return false;
+  for (let k = 0; k < rest.length; k++) {
+    const f = rest[k];
+    if (["--label", "-l", "--add-label"].includes(f) && hasLabel(rest[k + 1] ?? "")) return true;
+    const m = /^(?:--label|--add-label|-l)=(.*)$/.exec(f);
+    if (m && hasLabel(m[1])) return true;
+  }
+  return false;
+}
+
 // Правило 2. Возвращает текст отказа или null.
 export function labelRule(name, input, cwd) {
   const GATE = "Метка «автослияние» на PR tradelab-app — только в той же команде после `label-gate.mjs … &&` (dedal-dev/merge.md, «Слияние — меткой»): сначала проверка метки, код 0, сверка головы.";
   if (name === "Bash") {
     const cmd = String(input?.command ?? "");
     if (!cmd.includes(LABEL)) return null;
-    // ставит метку: gh api …/labels с labels[]= или "labels": [ ] в теле; gh pr|issue create|edit с --label, -l, --add-label (и списком через запятую)
-    const q = `(?:"[^"\n]*"|'[^'\n]*'|[^\\s"';&|]+)`;
-    const re = new RegExp(`(?:/labels\\b[^\\n;&|]*?(?:labels\\[\\]=${q}|"labels"\\s*:\\s*\\[[^\\]]*\\]))|(?:\\bgh\\s+(?:pr|issue)\\s+(?:create|edit)\\b[^\\n;&|]*?(?:--add-label|--label|-l)[= ]${q})`, "g");
-    let m, at = -1;
-    while ((m = re.exec(cmd))) if (m[0].includes(LABEL)) { at = m.index; break; }
-    if (at < 0) return null;
     const tl = /TDTL-projects\/tradelab-app\b/i.test(cmd) || (!/TDTL-projects\/[\w.-]+/i.test(cmd) && cwdTradelab(cwd));
     if (!tl) return null;
-    // label-gate — в той же цепочке «&&» перед меткой: между ним и меткой нет «||», «;», «|», перевода строки
-    const before = cmd.slice(0, at);
-    const g = before.lastIndexOf("label-gate.mjs");
-    if (g < 0) return GATE;
-    const between = before.slice(g);
-    return /&&/.test(between) && !/\|\||;|(^|[^|])\|(?!\|)|\n/.test(between.replace(/&&/g, "")) ? null : GATE;
+    const { cmds, seps } = shellSplit(cmd);
+    for (let k = 0; k < cmds.length; k++) {
+      if (!addsLabel(cmds[k], cmd)) continue;
+      // назад по цепочке «&&»: нашёлся label-gate.mjs раньше разрыва (||, ;, |, &) — его код останавливает метку
+      let ok = false;
+      for (let b = k - 1; b >= 0 && seps[b] === "&&"; b--) if (cmds[b].some((x) => x.includes("label-gate.mjs"))) { ok = true; break; }
+      if (!ok) return GATE;
+    }
+    return null;
   }
   const s = split(name);
   if (!s) return null;
   const blob = JSON.stringify(input ?? {});
   if (!blob.includes(LABEL)) return null;
-  if (input?.repo ? input.repo !== "tradelab-app" : !/tradelab-app/.test(blob)) return null;
+  if (input?.repo ? String(input.repo).replace(/^TDTL-projects\//i, "") !== "tradelab-app" : !/tradelab-app/.test(blob)) return null;
   if (/remove|delete|unlabel/i.test(s.tool) || input?.method === "remove") return null;
-  return /label/i.test(s.tool) || Array.isArray(input?.labels) ? GATE : null;
+  return /label/i.test(s.tool) || (Array.isArray(input?.labels) && input.labels.includes(LABEL)) ? GATE : null;
 }
 
 const main = async () => {
