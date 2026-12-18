@@ -59,8 +59,7 @@ test("T-1203 AC-4: ссылки на fix-lesson.md — task.md пп.12, 15, 16, 
   assert.ok(between(task, "**12. ", "**13. ").includes(REF), "task.md п.12");
   assert.ok(between(task, "**15. ", "**16. ").includes(REF), "task.md п.15");
   assert.ok(between(task, "**16. ", "**17. ").includes(REF), "task.md п.16");
-  const start = read(join(dd, "start.md"));
-  assert.ok(between(start, "4г. ", "4д. ").includes(REF), "start.md 4г");
+  // T-1417: разбор листа из start.md 4г — в golem-sheet.md («Разбор листа»), проверка ниже
   assert.ok(read(join(dd, "golem-sheet.md")).includes(REF), "golem-sheet.md");
   const wave = read(join(dd, "wave.md"));
   assert.ok(between(wave, "**Уроки этапа — одним PR**", "\n").includes(REF), "wave.md п.14, «Уроки этапа»");
