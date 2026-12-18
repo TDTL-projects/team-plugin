@@ -15,11 +15,13 @@ function deny(text) {
 }
 
 const LABEL = "автослияние";
-const READ = new Set(["whoami", "get_task", "task_pack", "find_tasks", "my_tasks", "my_inbox", "inbox", "team_now", "dev_status", "op_queue",
-  "get_note", "list_notes", "get_term", "find_terms", "get_rule", "get_rules", "get_roles", "get_process", "list_processes", "list_projects",
-  "list_suggestions", "list_approvals", "list_ops", "get_op", "approval_kinds", "assistant_versions", "system_version", "run_lines",
-  "check_rule_refs", "get_seed_template"]);
-const BEFORE_START = new Set(["dev_pause", "take_for_dev"]);
+// Пишущие инструменты коннектора трекера (writes: true в mcp/tools.ts tl-pm-demo, 18.12); остальное — чтение, его хук не смотрит
+const WRITES = new Set(["create_task", "update_task", "add_worklog", "add_comment", "add_finding", "set_finding_outcome", "send_message", "add_note",
+  "update_note", "link_document", "unlink_document", "set_seed", "take_for_dev", "take_next_for_dev", "dev_pause", "dev_run", "set_dev", "set_priority",
+  "decide_suggestion", "add_term", "update_term", "set_rule", "set_decision_item", "link_notes", "add_system_version", "add_assistant_version",
+  "request_approval", "revoke_approval", "end_approval", "open_op", "op_step", "op_take", "op_out_of_turn", "op_limit", "op_area", "op_hot",
+  "set_process", "set_catalog_status", "set_role"]);
+const BEFORE_START = new Set(["dev_pause", "take_for_dev", "take_next_for_dev"]);
 
 // Расшифровка: вызовы и ответы. Ответ — текст результата (строка или блоки text).
 export function readTranscript(path) {
@@ -72,9 +74,10 @@ export function started(tr, server) {
 // Правило 1. Возвращает текст отказа или null.
 export function runRule(name, input, tr) {
   const s = split(name);
-  if (!s || READ.has(s.tool)) return null;
+  if (!s || !WRITES.has(s.tool)) return null;
   if (!dedalServers(tr).has(s.server)) return null;
   if (s.tool === "dev_run") {
+    if (["totals", "unpriced"].includes(input?.action)) return null;   // чтение расхода (wave.md п.14)
     if (typeof input?.run_key === "string" && input.run_key.trim()) return null;
     return "dev_run без run_key: у запуска Дедала один ключ (start.md, шаг 1, — код повода и время, например queue20261127T1000). Укажи run_key запуска.";
   }
@@ -119,20 +122,26 @@ export function labelRule(name, input, cwd) {
   if (name === "Bash") {
     const cmd = String(input?.command ?? "");
     if (!cmd.includes(LABEL)) return null;
-    // ставит: labels[]=автослияние (gh api), --add-label …автослияние (gh pr edit), "labels": [… «автослияние» …] (тело запроса);
-    // снятие (-X DELETE …/labels/автослияние, --remove-label) сюда не попадает
-    const adds = /labels\[\]=["']?автослияние|--add-label[= ]["']?[^"'\s]*автослияние|"labels"\s*:\s*\[[^\]]*автослияние/.test(cmd);
-    if (!adds) return null;
+    // ставит метку: gh api …/labels с labels[]= или "labels": [ ] в теле; gh pr|issue create|edit с --label, -l, --add-label (и списком через запятую)
+    const q = `(?:"[^"\n]*"|'[^'\n]*'|[^\\s"';&|]+)`;
+    const re = new RegExp(`(?:/labels\\b[^\\n;&|]*?(?:labels\\[\\]=${q}|"labels"\\s*:\\s*\\[[^\\]]*\\]))|(?:\\bgh\\s+(?:pr|issue)\\s+(?:create|edit)\\b[^\\n;&|]*?(?:--add-label|--label|-l)[= ]${q})`, "g");
+    let m, at = -1;
+    while ((m = re.exec(cmd))) if (m[0].includes(LABEL)) { at = m.index; break; }
+    if (at < 0) return null;
     const tl = /TDTL-projects\/tradelab-app\b/i.test(cmd) || (!/TDTL-projects\/[\w.-]+/i.test(cmd) && cwdTradelab(cwd));
     if (!tl) return null;
-    const at = cmd.search(/labels\[\]=["']?автослияние|--add-label|"labels"\s*:/);
+    // label-gate — в той же цепочке «&&» перед меткой: между ним и меткой нет «||», «;», «|», перевода строки
     const before = cmd.slice(0, at);
-    return /label-gate\.mjs[\s\S]*&&/.test(before) ? null : GATE;
+    const g = before.lastIndexOf("label-gate.mjs");
+    if (g < 0) return GATE;
+    const between = before.slice(g);
+    return /&&/.test(between) && !/\|\||;|(^|[^|])\|(?!\|)|\n/.test(between.replace(/&&/g, "")) ? null : GATE;
   }
   const s = split(name);
   if (!s) return null;
   const blob = JSON.stringify(input ?? {});
-  if (!blob.includes(LABEL) || !/tradelab-app/.test(blob)) return null;
+  if (!blob.includes(LABEL)) return null;
+  if (input?.repo ? input.repo !== "tradelab-app" : !/tradelab-app/.test(blob)) return null;
   if (/remove|delete|unlabel/i.test(s.tool) || input?.method === "remove") return null;
   return /label/i.test(s.tool) || Array.isArray(input?.labels) ? GATE : null;
 }
@@ -152,7 +161,8 @@ const main = async () => {
     const input = data?.tool_input ?? {};
     const cwd = typeof data?.cwd === "string" && data.cwd ? data.cwd : process.cwd();
     why = labelRule(name, input, cwd);
-    if (!why && name.startsWith("mcp__")) why = runRule(name, input, readTranscript(data?.transcript_path));
+    const s = split(name);
+    if (!why && s && WRITES.has(s.tool)) why = runRule(name, input, readTranscript(data?.transcript_path));
   } catch {
     process.exit(0);
   }
