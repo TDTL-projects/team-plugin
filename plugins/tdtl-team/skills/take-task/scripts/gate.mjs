@@ -4,6 +4,7 @@
 //   node gate.mjs seed-form <файл зерна>
 //   node gate.mjs pr --task T-xxxx --changed <файл> --lock-diff <файл> --stop-list <файл> --repo <репо>
 //                    [--fast-mode <файл>] [--complexity <…>] [--root <корень рабочей копии; по умолчанию ближайшая вверх папка с .git>]
+//                    [--pr-body <описание PR>] — tradelab-app, задача по находке Голема (T-1491)
 //   node gate.mjs after-merge --merged-tree <id> --expected-tree <id>
 //   node gate.mjs frame --task T-xxxx [--task T-yyyy …] --changed <дифф между кругами ревьюера> --review <итог прошлого круга>
 //   node gate.mjs pull --reviewed <R> --commits <git rev-list --parents R..HEAD> --before <git diff B...R> --after <git diff B...HEAD>
@@ -74,6 +75,30 @@ function named(path, text, toks) {
   return false;
 }
 
+// T-1491: находка Голема — строка с id прогона golem-ГГГГ-ММ-ДД-ЧЧММ и после него F<n> отдельным словом.
+const GOLEM = /(golem-\d{4}-\d{2}-\d{2}-\d{4})(?!\d)[^\n]*?(?<![\p{L}\d])(F\d+)(?![\p{L}\d])/u;
+
+/** Первая находка Голема в текстах задачи: «golem-… F<n>»; нет — undefined. */
+export function golemFinding(text) {
+  const m = text.match(GOLEM);
+  return m ? `${m[1]} ${m[2]}` : undefined;
+}
+
+/** Сверка описания PR по находке Голема (T-1202, T-1491): строка вывода и стоп (или undefined). */
+function golemCheck(finding, body, lockFiles) {
+  const head = `находка Голема: ${finding}`;
+  if (body === undefined) return { out: `${head} — описание PR не передано или не прочитано (--pr-body: до PR — файл будущего описания, на голове — gh pr view <N> --json body --jq .body)`, stop: "находка Голема без тест-повтора (нет --pr-body)" };
+  for (const l of body.replace(/\r/g, "").split("\n")) {
+    const m = l.match(/^[\s>*_-]*тест-повтор:\s*[`'"«]?([^\s`'"»]+)/);
+    if (!m || !/красный на main\s+[0-9a-f]{6,40}(?![0-9a-z])/i.test(l)) continue;
+    const path = m[1].replace(/[.,;:]+$/, "").replace(/:\d+(-\d+)?$/, "").replace(/^\.\//, "");
+    if (lockFiles.includes(path)) return { out: `${head}\nтест-повтор: ок (${path})` };
+  }
+  if (body.split("\n").some((l) => /находка не воспроизводится/i.test(l) && GOLEM.test(l)))
+    return { out: `${head} — в описании PR: не воспроизводится` };
+  return { out: `${head} — в описании PR нет строки «тест-повтор: <файл под замком задачи> — …, красный на main <хеш>»`, stop: "находка Голема без тест-повтора" };
+}
+
 function prCmd(argv) {
   const task = arg(argv, "--task");
   if (!/^T-\d{4,}$/.test(task ?? "")) throw new InputError("нет --task T-xxxx");
@@ -113,6 +138,15 @@ function prCmd(argv) {
   const toks = tokens(text);
   const outside = changed.filter((p) => !NOT_COUNTED(task, p) && !named(p, text, toks));
   out.push(outside.length ? `вне спеки: ${outside.join(", ")}` : "вне спеки: нет");
+  // находка Голема (T-1491) — правило тест-повтора есть только в dedal-dev для tradelab-app
+  const finding = arg(argv, "--repo") === "tradelab-app"
+    ? golemFinding([seed, tryRead(join(dir, "data.md")) ?? "", spec ?? ""].join("\n")) : undefined;
+  if (finding) {
+    const bodyPath = arg(argv, "--pr-body");
+    const g = golemCheck(finding, bodyPath === undefined ? undefined : tryRead(bodyPath), lockFiles);
+    out.push(g.out);
+    if (g.stop) stops.push(g.stop);
+  }
   // полоса
   out.push(`полоса ${lane.lane}${lane.reasons.length ? ":" : ""}`, ...lane.reasons.map((r) => `  - ${r.path} — ${r.why}`));
   if (lane.lane === 2) stops.push("полоса 2 — нужен проверяющий линии");
