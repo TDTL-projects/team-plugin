@@ -1,1 +1,1 @@
-{"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit","hooks":[{"type":"command","command":"node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard-tests.mjs\""}]}]}}
+{"hooks":{"PreToolUse":[{"matcher":"Edit|Write|MultiEdit","hooks":[{"type":"command","command":"node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard-tests.mjs\""}]},{"matcher":"Bash|mcp__.*","hooks":[{"type":"command","command":"node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard-run.mjs\""}]}]}}
