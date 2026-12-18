@@ -10,7 +10,7 @@ const read = (f) => readFileSync(join(dir, f), "utf8");
 
 test("AC-1: task.md п.4 — повод queue и очередь: op_take, просмотр op_queue, оба с repo своих репозиториев", () => {
   const l = read("task.md").split("\n").find((x) => x.startsWith("**4. Взять.**")) ?? "";
-  assert.match(l, /Из очереди \(и повод `queue`\) — `op_take`, смотреть — `op_queue`; оба с `role: ФАБ\.ведущий`, `repo: tradelab-app, tl-pm-demo`/);
+  assert.match(l, /Из очереди \(и повод `queue`\) — `op_take`, смотреть — `op_queue`; оба с `role: ФАБ\.ведущий`, `repo: tradelab-app, tl-pm-demo, team-plugin`/);
   assert.match(l, /`take_for_dev` и `op_step` не зовёшь/);
   assert.match(l, /Названную человеком — `take_for_dev T-…`/);
   assert.doesNotMatch(l, /line:/);
