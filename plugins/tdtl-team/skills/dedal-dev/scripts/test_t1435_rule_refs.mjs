@@ -28,11 +28,11 @@ test("AC-2: у каждого файла навыка (кроме самой т�
   for (const f of Object.keys(rows)) assert.ok(files.includes(f), `строка для несуществующего ${f}`);
 });
 
-test("AC-3: номера в пределах реестра (СП-1…СП-294 на 0.9.6), без повторов в строке", () => {
+test("AC-3: номера в пределах реестра (СП-1…СП-347 на 0.9.8), без повторов в строке", () => {
   for (const [f, cell] of Object.entries(rows)) {
     const n = cell.split(", ").map((x) => Number(x.slice(3)));
     assert.equal(new Set(n).size, n.length, `${f}: повтор`);
-    for (const x of n) assert.ok(x >= 1 && x <= 294, `${f}: СП-${x}`);
+    for (const x of n) assert.ok(x >= 1 && x <= 347, `${f}: СП-${x}`);
   }
 });
 
