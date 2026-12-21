@@ -1,0 +1,59 @@
+name: Studio допуск
+
+# T-1515 (волна 1 автономной Фабрики, договор C): статус «Studio: допуск» на голове PR - обязательный допуск к слиянию.
+# Код PR НЕ запускается: pull_request_target берёт сценарий из main, checkout - только main; список файлов PR - через REST API.
+# need_review - по стоп-списку CLAUDE.md (.github/merge-gate/merge_gate.mjs); Studio - функция verdicts ?gate=1 трекера.
+# Нет ключа TRACKER_VERDICTS_KEY - статус pending «нет ключа Studio»; Studio не ответила - failure; success - только допуск Studio на этот SHA.
+# Кнопка (inputs.pr) - пересчёт после вердикта: её зовёт Астерион (asterion, раздел 9). Автослияния в team-plugin нет.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Номер PR
+        required: true
+
+permissions:
+  statuses: write
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: merge-gate-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: Studio — допуск
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Спросить Studio и поставить статус
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TRACKER_VERDICTS_URL: https://kmsqggxkoknheffzksyn.supabase.co/functions/v1/verdicts
+          TRACKER_VERDICTS_KEY: ${{ secrets.TRACKER_VERDICTS_KEY }}
+        run: |
+          case "$PR" in ''|*[!0-9]*) echo "нет номера PR"; exit 1 ;; esac
+          node .github/merge-gate/merge_gate.mjs "$PR"
+      - name: Сбой — статус failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          case "$PR" in ''|*[!0-9]*) exit 0 ;; esac
+          sha="$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)" || exit 0
+          gh api "repos/$REPO/statuses/$sha" -f state=failure -f context="Studio: допуск" -f description="сценарий допуска упал — перезапусти «Studio допуск» кнопкой" -f target_url="$RUN_URL"
