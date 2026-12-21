@@ -14,7 +14,7 @@ const SEED_FORM = /`node \$\{CLAUDE_PLUGIN_ROOT\}\/skills\/take-task\/scripts\/g
 
 const formFirst = (sk, who) => {
   const s = read(`skills/${sk}/1-tech-and-seeds.md`);
-  const seeds = s.slice(s.indexOf("### Зёрна перед «К разработке»"));
+  const seeds = s.slice(s.indexOf("### Зёрна перед «К работе»"));
   assert.match(seeds, SEED_FORM, "зов скрипта");
   const at = seeds.search(SEED_FORM);
   assert.ok(at >= 0 && at < seeds.indexOf("Шесть видов ошибок"), "скрипт — до видов ошибок (до смысла)");
@@ -34,13 +34,13 @@ test("T-1200 AC-24: asterion/1-tech-and-seeds.md делится на два — 
   const seeds = read("skills/asterion/1-tech-and-seeds.md");
   assert.match(tech, /^### Техпроект до зёрен$/m);
   assert.doesNotMatch(seeds, /^### Техпроект до зёрен$/m);
-  assert.match(seeds, /^### Зёрна перед «К разработке»$/m);
+  assert.match(seeds, /^### Зёрна перед «К работе»$/m);
   assert.match(tech, /`1-tech-and-seeds\.md`/, "техпроект называет, где начало раздела и вес замечаний");
   assert.match(seeds, /`1-tech\.md`/, "зёрна называют, где техпроект");
   for (const [f, t] of [["1-tech.md", tech], ["1-tech-and-seeds.md", seeds]]) assert.ok(Buffer.byteLength(t) < 30000, `${f}: ${Buffer.byteLength(t)} байт`);
   const sk = read("skills/asterion/SKILL.md");
   assert.match(sk, /^\| техпроект волны до зёрен \| `1-tech\.md`/m, "строка таблицы разделов — техпроект");
-  assert.match(sk, /^\| зёрна перед «К разработке»; правка проверок вне зерна \| `1-tech-and-seeds\.md`/m, "строка таблицы разделов — зёрна");
+  assert.match(sk, /^\| зёрна перед «К работе»; правка проверок вне зерна \| `1-tech-and-seeds\.md`/m, "строка таблицы разделов — зёрна");
   assert.match(sk, /Исключение: в `1-tech\.md`, в списке «держит» у техпроекта/);
   assert.match(read("skills/dedal-dev/wave.md"), /`asterion\/1-tech\.md`, «Техпроект до зёрен»/);
   assert.match(read("agents/dev-checker.md"), /техпроект до зёрен — `asterion\/1-tech\.md`/);

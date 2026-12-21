@@ -42,18 +42,18 @@ test("T-1208 AC-1: golem-sheet.md — раздел «Зов Голема (D-0146
   assert.match(z, /не запись вида «ход»[^\n]*ожидание[^\n]*а комментарий \(`add_comment`\) в задаче приёмки «Дедал: зов Голема после <ЧЧ:ММ/);
   assert.match(z, /в первом запуске после срока/);
   assert.match(z, /не в узле волны/);
-  const m = section(g, "Метка и повтор");
+  const m = section(g, "Находки — в трекере (T-1417)");
   assert.match(m, /Голема сам не зовёшь на каждое слияние \(D-0131\)/);
   assert.doesNotMatch(m, /оставляет человек/);
 });
 
 test("T-1208 AC-2: start.md 4г — без передачи просьбы человеком; поиск отложенного зова; шаблон «починено» на месте", () => {
-  const s = between(read(join(dd, "start.md")), "4г. ", "4д. ");
+  const s = section(read(join(dd, "golem-sheet.md")), "Находки — в трекере (T-1417)");   // T-1417: «починено» и отложенный зов — из start.md 4г
   assert.doesNotMatch(s, /`waiting` — Наиль/);
   assert.doesNotMatch(s, /просить Голема/);
   assert.doesNotMatch(s, /Просьбу Голему оставляет человек/);
   assert.match(s, /«Дедал: зов Голема после»/);
-  assert.match(s, /`golem-sheet\.md`, «Зов Голема»/);
+  assert.match(s, /«Зов Голема»/);
   assert.match(s, /«Дедал: починено по листу Голема — <находки, задачи, слитый коммит>;/);
 });
 
@@ -114,7 +114,7 @@ test("T-1208 AC-7: golem — просьба Дедала только по P-01 
 });
 
 test("T-1208 AC-8: отметка отложенного зова — комментарий; start.md ищет отметку; record-kinds — среди комментариев", () => {
-  assert.match(read(join(dd, "start.md")), /зова после отметки нет — зов/);
+  assert.match(read(join(dd, "golem-sheet.md")), /зова после отметки нет — зов/);
   const kinds = read(join(skills, "how-we-work", "record-kinds.md"));
   const comments = kinds.split("\n").find((l) => l.includes("**Это комментарии (`add_comment`)")) ?? "";
   assert.match(comments, /«Дедал: зов Голема после …»/);

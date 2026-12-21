@@ -93,7 +93,7 @@ test("T-1200 AC-9: take-task — полоса 1 без проверяющего,
 
 test("T-1200 AC-10: dedal-dev/task.md — seed-form до конца запуска с техпланом, gate pr до ревьюера, полоса 1 без проверяющего", () => {
   const t = text("skills/dedal-dev/task.md");
-  const p2 = t.split("\n").find((l) => l.startsWith("**2. Техплан — ты.**"));
+  const p2 = text("skills/dedal-dev/seed.md").split("\n").find((l) => l.startsWith("**2. Техплан — ты.**"));   // T-1417: пп.1–3 — seed.md
   assert.match(p2, /gate\.mjs seed-form/);
   const p8a = t.split("\n").find((l) => l.startsWith("**8а. Полоса**"));
   assert.ok(p8a, "нет п.8а «Полоса»");

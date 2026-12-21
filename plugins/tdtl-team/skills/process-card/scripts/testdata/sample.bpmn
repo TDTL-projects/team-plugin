@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Вымышленная схема для теста bpmn_steps.py (T-1489): двое участников, развилка, срок, недостижимый шаг. -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Defs" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:collaboration id="Col"><bpmn:participant id="P1" name="Пример: запрос документа" processRef="Proc"/></bpmn:collaboration>
+  <bpmn:process id="Proc" isExecutable="false">
+    <bpmn:laneSet id="LS">
+      <bpmn:lane id="L1" name="Клиент"><bpmn:flowNodeRef>S</bpmn:flowNodeRef><bpmn:flowNodeRef>T2</bpmn:flowNodeRef></bpmn:lane>
+      <bpmn:lane id="L2" name="Менеджер"><bpmn:flowNodeRef>T1</bpmn:flowNodeRef><bpmn:flowNodeRef>G</bpmn:flowNodeRef><bpmn:flowNodeRef>T3</bpmn:flowNodeRef><bpmn:flowNodeRef>E1</bpmn:flowNodeRef><bpmn:flowNodeRef>E2</bpmn:flowNodeRef><bpmn:flowNodeRef>X</bpmn:flowNodeRef></bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="S" name="Клиент   прислал заявку"/>
+    <bpmn:userTask id="T1" name="Запросить документ"/>
+    <bpmn:task id="T2" name="Загрузить документ"/>
+    <bpmn:boundaryEvent id="B" name="2 дня" attachedToRef="T2"><bpmn:timerEventDefinition><bpmn:timeDuration>P2D</bpmn:timeDuration></bpmn:timerEventDefinition></bpmn:boundaryEvent>
+    <bpmn:exclusiveGateway id="G" name="Документ годен?"/>
+    <bpmn:task id="T3" name="Напомнить клиенту"/>
+    <bpmn:endEvent id="E1" name="Документ принят"/>
+    <bpmn:endEvent id="E2" name="Отказ"/>
+    <bpmn:task id="X" name="Шаг без входа"/>
+    <bpmn:sequenceFlow id="f1" sourceRef="S" targetRef="T1"/>
+    <bpmn:sequenceFlow id="f2" sourceRef="T1" targetRef="T2"/>
+    <bpmn:sequenceFlow id="f3" sourceRef="T2" targetRef="G"/>
+    <bpmn:sequenceFlow id="f4" name="да" sourceRef="G" targetRef="E1"/>
+    <bpmn:sequenceFlow id="f5" name="нет" sourceRef="G" targetRef="T2"/>
+    <bpmn:sequenceFlow id="f6" sourceRef="B" targetRef="T3"/>
+    <bpmn:sequenceFlow id="f7" sourceRef="T3" targetRef="E2"/>
+    <bpmn:textAnnotation id="A"><bpmn:text>Срок в рабочие дни</bpmn:text></bpmn:textAnnotation>
+  </bpmn:process>
+</bpmn:definitions>

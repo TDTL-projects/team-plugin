@@ -46,7 +46,7 @@ test("T-0867: в начале запуска — сначала задачи с�
   assert.match(a, /какой бы ни был повод/);
   assert.match(a, /вида «ответ»/);
   assert.match(a, /комментарий Ерлана/);
-  assert.match(a, /«К разработке»/);
+  assert.match(a, /«К работе»/);
 });
 
 test("T-0869: ответ после своей остановки — «Чего ждём» не держит; устаревшее поле Дедал обновляет сам вместе со статусом", () => {
@@ -67,10 +67,11 @@ test("T-0871: строки ролей — скриптом run-usage.mjs --roles
   assert.ok(existsSync(join(here, "run-usage.mjs")));
 });
 
-test("T-0871: в «запуск начат» — версия плагина tdtl-team", () => {
+// T-1417: запись «запуск начат» с версией плагина заменена вызовом dev_run start (T-1415); версия плагина в запуске больше не пишется
+test("T-1417: начало запуска — вызов dev_run start с run_key, не текст «запуск начат»", () => {
   const s = section("Начало запуска");
-  assert.match(s, /plugin\.json/);
-  assert.match(s, /Дедал: запуск начат — повод …, режим …, tdtl-team <версия>/);
+  assert.match(s, /`dev_run` `action: start` \(`run_key`, `task_id`, `started_at` из шага 1\)/);
+  assert.doesNotMatch(s, /Запись «Дедал: запуск начат/);
 });
 
 test("T-0871: коммиты ролей — с подписью модели; Дедал сверяет check-commits.mjs до PR", () => {
