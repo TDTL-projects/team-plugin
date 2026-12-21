@@ -10,7 +10,7 @@
 Задача «Предложена» — пп.1–3 в `seed.md`; из очереди «К работе» — с п.4.
 
 ## Разработка
-**4. Взять.** Из очереди (и повод `queue`) — `op_take`, смотреть — `op_queue`; оба с `role: ФАБ.ведущий`, `repo: tradelab-app, tl-pm-demo, team-plugin`. Выданная сразу твоя; `take_for_dev` и `op_step` не зовёшь. Названную человеком — `take_for_dev T-…`. Начало (`dev_run` `start`), пауза и зона — `start.md`.
+**4. Взять.** Из очереди (и повод `queue`) — `op_take`, смотреть — `op_queue`; оба с `role: ФАБ.ведущий`, `repo: tradelab-app, tl-pm-demo, team-plugin`. Выданная сразу твоя; `take_for_dev` и `op_step` не зовёшь. Названную человеком — `take_for_dev T-…`. Начало (`dev_run` `start`), пауза и зона — `start.md`. Метки шагов — `op_mark`, `refs/fab-marks.md`.
 
 **5. Ветка, зерно, факты** — `steps.md`, п.2: `claude/T-xxxx-коротко` от свежего `main`.
 
