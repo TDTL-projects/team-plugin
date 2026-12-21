@@ -36,6 +36,12 @@ const ok = await callGate({ url: 'https://x/verdicts', key: 'секрет', body
 assert.equal(ok.state, 'success');
 assert.equal(seen.u, 'https://x/verdicts?gate=1'); assert.equal(seen.i.method, 'POST'); assert.equal(seen.i.headers['x-verdicts-key'], 'секрет');
 assert.deepEqual(JSON.parse(seen.i.body), body); assert.ok(!seen.i.body.includes('секрет'));
+// нужна проверка, а номера задачи нет - pending без звонка в Studio; проверка не нужна - номер не обязателен
+let noTask = 0;
+const gN = await callGate({ url: 'https://x', key: 'k', body: { ...body, task_id: undefined }, fetch: async () => { noTask++; return new Response(JSON.stringify({ allowed: true, blockers: [], checks: [] })); } });
+assert.equal(gN.state, 'pending'); assert.equal(gN.allowed, false); assert.match(gN.description, /нет номера задачи T-/); assert.equal(noTask, 0);
+const gN2 = await callGate({ url: 'https://x', key: 'k', body: { ...body, need_review: false, need_yes: false, task_id: undefined }, fetch: async () => { noTask++; return new Response(JSON.stringify({ allowed: true, blockers: [], checks: [] })); } });
+assert.equal(gN2.state, 'success'); assert.equal(noTask, 1);
 assert.equal(taskOf('claude/T-1515-w1', ''), 'T-1515'); assert.equal(taskOf('main', 'T-0042 Что-то'), 'T-0042'); assert.equal(taskOf('x', 'y'), null);
 assert.equal(CONTEXT, 'Studio: допуск');
 

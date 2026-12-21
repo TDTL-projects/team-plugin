@@ -48,6 +48,8 @@ export async function callGate({ url, key, body, fetch: f = globalThis.fetch, ti
   if (!key) return no('pending', 'нет ключа Studio (секрет TRACKER_VERDICTS_KEY) — допуска нет');
   if (!url) return no('pending', 'нет адреса Studio — допуска нет');
   if (!/^[0-9a-f]{40}$/.test(body.sha)) return no('failure', 'нужен полный SHA головы PR');
+  // проверку заводят по задаче: номера нет ни в ветке, ни в названии PR - Studio не зовём (она ответила бы отказом), ждём правки названия
+  if (body.need_review && !body.task_id) return no('pending', 'в названии PR нет номера задачи T-… — проверку правки проверок не завести');
   let res;
   try {
     res = await f(`${url}?gate=1`, { method: 'POST', headers: { 'x-verdicts-key': key, 'content-type': 'application/json' },
