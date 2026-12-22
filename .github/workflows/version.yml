@@ -26,6 +26,7 @@ jobs:
     if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    environment: main-push   # только main: MAIN_PUSH_KEY лежит здесь, а не в секретах репозитория — сценарий другой ветки его не получит (T-1516)
     permissions:
       contents: write
     steps:

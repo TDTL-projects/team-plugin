@@ -12,6 +12,11 @@ test("T-1516: ключ не попадает в лог и .git/config, файл 
   assert.match(w, /StrictHostKeyChecking=yes/);
 });
 
+test("T-1516: job с push — в окружении main-push (ключ — только для main, не секрет репозитория)", () => {
+  const job = w.slice(w.indexOf("\n  bump:"), w.indexOf("\n    steps:"));
+  assert.match(job, /\n    environment: main-push(\s|$)/);
+});
+
 test("T-1516: без ключа — origin; push ключом не будит сценарии — [skip ci] в коммите", () => {
   assert.match(w, /to=origin\n\s+if \[ -n "\$MAIN_PUSH_KEY" \]; then/);
   assert.match(w, /git push -q "\$to" HEAD:main/);
