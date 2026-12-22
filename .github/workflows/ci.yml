@@ -79,3 +79,7 @@ jobs:
       - name: Допуск Studio — правила merge-gate (T-1515)
         working-directory: .
         run: node .github/merge-gate/test_merge_gate.mjs
+
+      - name: Допуск Studio — статус вместе с CI (T-1538)
+        working-directory: .
+        run: node .github/merge-gate/test_t1538_ci_status.mjs

@@ -3,11 +3,17 @@ name: Studio допуск
 # T-1515 (волна 1 автономной Фабрики, договор C): статус «Studio: допуск» на голове PR - обязательный допуск к слиянию.
 # Код PR НЕ запускается: pull_request_target берёт сценарий из main, checkout - только main; список файлов PR - через REST API.
 # need_review - по стоп-списку CLAUDE.md (.github/merge-gate/merge_gate.mjs); Studio - функция verdicts ?gate=1 трекера.
-# Нет ключа TRACKER_VERDICTS_KEY - статус pending «нет ключа Studio»; Studio не ответила - failure; success - только допуск Studio на этот SHA.
+# T-1538: одна проверка «можно сливать»: success - только при допуске Studio и законченном зелёном CI на этом SHA. Конец CI на PR
+# (workflow_run, не main) пересчитывает статус сам; из события берутся только SHA и номер PR. Расчёты одного PR идут по очереди.
+# Нет ключа TRACKER_VERDICTS_KEY - статус pending «нет ключа Studio»; Studio не ответила - failure.
 # Кнопка (inputs.pr) - пересчёт после вердикта: её зовёт Астерион (asterion, раздел 9). Автослияния в team-plugin нет.
 on:
   pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches-ignore: [main]
   workflow_dispatch:
     inputs:
       pr:
@@ -18,14 +24,19 @@ permissions:
   statuses: write
   contents: read
   pull-requests: read
+  checks: read
 
+# идущий расчёт не отменяется, следующий ждёт и считает заново - ранний не затирает поздний; без номера PR - своя группа на запуск
 concurrency:
-  group: merge-gate-${{ github.event.pull_request.number || inputs.pr }}
-  cancel-in-progress: true
+  group: merge-gate-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || inputs.pr || github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   gate:
+    # имя не менять: по нему job исключён из счёта проверок (merge_gate.mjs)
     name: Studio — допуск
+    # конец CI без открытого PR - считать нечего
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.pull_requests[0].number
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -39,7 +50,9 @@ jobs:
       - name: Спросить Studio и поставить статус
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          PR: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || inputs.pr }}
+          # пусто, кроме конца CI: статус ставится, только если это всё ещё голова PR
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           TRACKER_VERDICTS_URL: https://kmsqggxkoknheffzksyn.supabase.co/functions/v1/verdicts
           TRACKER_VERDICTS_KEY: ${{ secrets.TRACKER_VERDICTS_KEY }}
@@ -50,10 +63,14 @@ jobs:
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          PR: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || inputs.pr }}
+          # пусто, кроме конца CI: статус ставится, только если это всё ещё голова PR
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           case "$PR" in ''|*[!0-9]*) exit 0 ;; esac
-          sha="$(gh api "repos/$REPO/pulls/$PR" --jq .head.sha)" || exit 0
+          sha="$(gh api "repos/$REPO/pulls/$PR" --jq 'select(.state == "open") | .head.sha')" || exit 0
+          [ -n "$sha" ] || exit 0
+          if [ -n "$RUN_SHA" ] && [ "$RUN_SHA" != "$sha" ]; then exit 0; fi
           gh api "repos/$REPO/statuses/$sha" -f state=failure -f context="Studio: допуск" -f description="сценарий допуска упал — перезапусти «Studio допуск» кнопкой" -f target_url="$RUN_URL"

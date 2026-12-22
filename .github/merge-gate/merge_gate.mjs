@@ -1,10 +1,15 @@
 // T-1515 (волна 1 автономной Фабрики, договор C): статус «Studio: допуск» на голове PR team-plugin.
 // Сценарий .github/workflows/merge-gate.yml берёт этот файл из main; код PR не запускается, список файлов PR - через REST API.
 // need_review - по стоп-списку CLAUDE.md (правки проверок и правила проверяющих); Studio - функция verdicts ?gate=1 (ключ TRACKER_VERDICTS_KEY).
+// T-1538: статус - «можно сливать» целиком: success только при допуске Studio и законченном зелёном CI на этом SHA (headStatus).
 // Нет ключа или Studio не ответила - статус pending или failure, никогда success. Автослияния в team-plugin нет.
-//   node .github/merge-gate/merge_gate.mjs <PR>   (GH_TOKEN, GITHUB_REPOSITORY, TRACKER_VERDICTS_URL, TRACKER_VERDICTS_KEY, RUN_URL)
+//   node .github/merge-gate/merge_gate.mjs <PR>   (GH_TOKEN, GITHUB_REPOSITORY, TRACKER_VERDICTS_URL, TRACKER_VERDICTS_KEY, RUN_URL, RUN_SHA)
 
 export const CONTEXT = 'Studio: допуск';
+// имя job сценария merge-gate.yml: своя проверка в счёт CI не входит
+const GATE_JOB = 'Studio — допуск';
+// имя job сценария ci.yml: по этой проверке узнаётся набор CI
+const CI_JOB = 'checks';
 
 // CLAUDE.md, «Стоп-список»: навыки asterion и munin, take-task, dedal-dev, агенты reviewer и spec-tests, CI и сценарии, хуки, настройки,
 // сам CLAUDE.md (в нём стоп-список). Это правки проверок - нужен вердикт проверяющего на этот SHA.
@@ -66,6 +71,49 @@ export async function callGate({ url, key, body, fetch: f = globalThis.fetch, ti
 
 export const taskOf = (head, title) => String(head ?? '').match(/T-[0-9]{4,}/)?.[0] ?? String(title ?? '').match(/^\s*(T-[0-9]{4,})\b/)?.[1] ?? null;
 
+// ---------- T-1538: статус на голове PR = Studio + CI ----------
+const GREEN = new Set(['success', 'skipped', 'neutral']);
+// чужие приложения висят в queued навсегда - это не CI
+const ours = (x) => x?.app?.slug === 'github-actions';
+
+// CI на SHA по check-suites и check-runs головы. Набор CI - последний набор с проверкой checks.
+function ciState(suites, runs) {
+  const all = (runs ?? []).filter(ours);
+  const inSuite = (id) => all.filter((r) => r.check_suite?.id === id);
+  const ciId = Math.max(0, ...all.filter((r) => r.name === CI_JOB).map((r) => Number(r.check_suite?.id) || 0));
+  const actions = (suites ?? []).filter(ours);
+  // новый CI, у которого проверки checks ещё нет: итог прежнего уже не годится
+  const newer = actions.some((s) => s.id > ciId && s.status !== 'completed' && !inSuite(s.id).some((r) => r.name === GATE_JOB));
+  if (newer) return { state: 'pending', description: 'ждём CI: новый запуск' };
+  const suite = actions.find((s) => s.id === ciId);
+  if (!suite) return { state: 'pending', description: `ждём CI: проверки ${CI_JOB} ещё нет` };
+  const mine = inSuite(ciId).filter((r) => r.name !== GATE_JOB);
+  const red = mine.filter((r) => r.status === 'completed' && !GREEN.has(r.conclusion)).map((r) => r.name);
+  if (red.length) return { state: 'failure', description: `CI красный: ${red.join(', ')}` };
+  const going = mine.filter((r) => r.status !== 'completed').map((r) => r.name);
+  if (suite.status !== 'completed' || going.length) return { state: 'pending', description: `ждём CI: ${going.join(', ') || 'набор проверок ещё идёт'}` };
+  if (!GREEN.has(suite.conclusion)) return { state: 'failure', description: `CI: ${suite.conclusion}` };
+  if (!mine.some((r) => r.name === CI_JOB && r.conclusion === 'success')) return { state: 'failure', description: `CI: ${CI_JOB} не зелёный` };
+  return { state: 'success', description: 'CI зелёный' };
+}
+
+// Что писать в статус: худшее из Studio и CI; в описании - причина Studio, затем CI.
+export function headStatus(gate, suites, runs) {
+  const ci = ciState(suites, runs);
+  const studio = gate.allowed && gate.state === 'success' ? 'success' : gate.state === 'failure' ? 'failure' : 'pending';
+  const states = [studio, ci.state];
+  const state = states.includes('failure') ? 'failure' : states.includes('pending') ? 'pending' : 'success';
+  const why = [studio === 'success' ? '' : gate.description, ci.state === 'success' ? '' : ci.description].filter(Boolean);
+  return { state, description: short(why.join('; ') || 'допуск есть, CI зелёный') };
+}
+
+// Причина не ставить статус: PR закрыт или конец CI был не на голове PR.
+export function skipStatus({ open, head, runSha }) {
+  if (!open) return 'PR закрыт';
+  if (runSha && runSha !== head) return `CI кончился на ${runSha.slice(0, 7)}, а голова PR уже ${head.slice(0, 7)}`;
+  return null;
+}
+
 async function main() {
   const repo = process.env.GITHUB_REPOSITORY || 'TDTL-projects/team-plugin';
   const token = process.env.GH_TOKEN || '';
@@ -81,8 +129,9 @@ async function main() {
     return data;
   };
   const pr = await gh('GET', `/pulls/${n}`);
-  if (pr.state !== 'open') { console.log(`PR #${n} закрыт — статус не ставлю`); return; }
   const sha = pr.head.sha;
+  const skip = skipStatus({ open: pr.state === 'open', head: sha, runSha: process.env.RUN_SHA });
+  if (skip) { console.log(`PR #${n}: ${skip} — статус не ставлю`); return; }
   const files = [];
   for (let page = 1; page <= 30; page++) {
     const part = await gh('GET', `/pulls/${n}/files?per_page=100&page=${page}`);
@@ -96,8 +145,23 @@ async function main() {
   const review = needReview(files);
   const gate = await callGate({ url: process.env.TRACKER_VERDICTS_URL ?? '', key: (process.env.TRACKER_VERDICTS_KEY ?? '').trim(),
     body: { repo: repo.split('/').pop(), pr: n, sha, need_review: review.need, need_yes: review.need, task_id: taskOf(pr.head.ref, pr.title) ?? undefined } });
-  console.log(`PR #${n} ${sha.slice(0, 7)}: need_review=${review.need}${review.why.length ? ` (${review.why.join('; ')})` : ''}; ${gate.state} — ${gate.description}`);
-  await gh('POST', `/statuses/${sha}`, { state: gate.state, context: CONTEXT, description: gate.description, target_url: process.env.RUN_URL || undefined });
+  console.log(`PR #${n} ${sha.slice(0, 7)}: need_review=${review.need}${review.why.length ? ` (${review.why.join('; ')})` : ''}; Studio: ${gate.state} — ${gate.description}`);
+  // все страницы: на голове после перезапусков CI проверок может быть больше сотни
+  const pages = async (path, key) => {
+    const out = [];
+    for (let page = 1; page <= 30; page++) {
+      const part = (await gh('GET', `${path}?per_page=100&page=${page}`))[key];
+      out.push(...part);
+      if (part.length < 100) return out;
+    }
+    throw new Error(`${path}: список проверок неполный`);
+  };
+  // проверки читаем после ответа Studio - как можно ближе к записи статуса
+  const suites = await pages(`/commits/${sha}/check-suites`, 'check_suites');
+  const runs = await pages(`/commits/${sha}/check-runs`, 'check_runs');
+  const status = headStatus(gate, suites, runs);
+  console.log(`PR #${n}: статус ${status.state} — ${status.description}`);
+  await gh('POST', `/statuses/${sha}`, { state: status.state, context: CONTEXT, description: status.description, target_url: process.env.RUN_URL || undefined });
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main().catch((e) => { console.error(e.message); process.exit(1); });
