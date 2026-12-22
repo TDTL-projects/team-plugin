@@ -126,8 +126,11 @@ function prCmd(argv) {
   const ids = acIds(acSrc);
   const testText = lockFiles.map((p) => tryRead(join(root, p)) ?? "").join("\n");
   const checks = spec ? checksSection(spec) : [];
+  // T-1531: «T-xxxx AC-1, AC-2» — каждый пункт списка; между метками не \s: список не переходит на следующую строку
+  const lists = testText.matchAll(new RegExp(`${task} AC-\\d+\\b(?:[ \\t]*,[ \\t]*AC-\\d+\\b)*`, "g"));
+  const tested = new Set([...lists].flatMap((m) => allAc(m[0])));
   const noTest = ids.filter((n) => {
-    if (new RegExp(`${task} AC-${n}\\b`).test(testText)) return false;
+    if (tested.has(n)) return false;
     return !checks.some((l) => new RegExp(`\\bAC-${n}\\b`).test(l) && /существующ\S*\s+(\S+\s+)?набор/i.test(l));
   });
   if (!ids.length) { out.push("AC: в спеке и зерне нет AC-n"); stops.push("нет AC"); }
