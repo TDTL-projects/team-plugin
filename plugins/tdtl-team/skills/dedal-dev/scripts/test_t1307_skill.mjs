@@ -77,7 +77,7 @@ test("T-1307 AC-7: версия plugin.json — при слиянии: workflow 
   assert.match(w, /contents: write/);
   assert.match(w, /github\.actor != 'github-actions\[bot\]'/);
   assert.match(w, /cancel-in-progress: false/);
-  assert.doesNotMatch(w, /secrets\./, "секрет не нужен — GITHUB_TOKEN");
+  assert.deepEqual([...w.matchAll(/secrets\W+(\w+)/g)].map((m) => m[1]), ["MAIN_PUSH_KEY"], "секрет один — ключ push в main (T-1516)");
   const claude = read(join(root, "CLAUDE.md"));
   assert.doesNotMatch(claude, /Каждый PR поднимает версию/);
   assert.match(claude, /version\.yml/);
