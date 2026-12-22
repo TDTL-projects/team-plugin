@@ -2,9 +2,9 @@
 # Claude Code обновляет плагин у людей, только когда меняется version (сначала plugin.json, потом запись маркетплейса):
 # code.claude.com/docs/en/plugins/loading, «Versions and updates».
 # После последней смены version в main изменены файлы plugins/tdtl-team/** (кроме самого plugin.json) — +1 к последней цифре,
-# коммит от github-actions[bot] с GITHUB_TOKEN (секрет не нужен). Считаем от последней смены version, а не от прошлого push:
+# коммит от github-actions[bot]; пуш — ключом MAIN_PUSH_KEY (T-1516, main защищена), нет ключа — GITHUB_TOKEN. Считаем от последней смены version, а не от прошлого push:
 # так не теряется подъём, если GitHub отменил ожидающий запуск в очереди, и нет двойного подъёма в гонке.
-# От цикла: push с GITHUB_TOKEN не запускает workflow; ещё и условие на автора ниже. Слияние токеном Actions сценарий тоже не будит —
+# От цикла: push с GITHUB_TOKEN не запускает workflow, push ключом — запускает, поэтому в коммите [skip ci]; ещё и условие на автора ниже. Слияние токеном Actions сценарий тоже не будит —
 # тогда кнопка (workflow_dispatch).
 name: Версия плагина
 
@@ -35,8 +35,20 @@ jobs:
           fetch-depth: 0
 
       - name: Поднять версию, если её не подняли
+        env:
+          MAIN_PUSH_KEY: ${{ secrets.MAIN_PUSH_KEY }}
         run: |
           set -euo pipefail
+          # MAIN_PUSH_KEY (T-1516) — ключ развёртывания с записью: main защищена, GITHUB_TOKEN в неё не пушит. Нет ключа — как раньше, токеном
+          to=origin
+          if [ -n "$MAIN_PUSH_KEY" ]; then
+            d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+            (umask 077; printf '%s\n' "$MAIN_PUSH_KEY" > "$d/key")
+            echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$d/hosts"   # api.github.com/meta
+            export GIT_SSH_COMMAND="ssh -F /dev/null -i $d/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$d/hosts"
+            to="ssh://git@github.com/$GITHUB_REPOSITORY.git"
+          fi
+          unset MAIN_PUSH_KEY
           F=plugins/tdtl-team/.claude-plugin/plugin.json
           ver() { { git show "$1:$F" 2>/dev/null || true; } | node -e 'let s="";process.stdin.on("data",(d)=>(s+=d)).on("end",()=>{try{console.log(JSON.parse(s).version??"none")}catch{console.log("none")}})'; }
           git config user.name "github-actions[bot]"
@@ -54,8 +66,8 @@ jobs:
             next=$(node -e 'const v=process.argv[1].split(".").map(Number);if(v.length!==3||v.some(isNaN))process.exit(1);v[2]++;console.log(v.join("."))' "$cur")
             sed -i -E "s/(\"version\": *\")${cur//./\\.}\"/\1${next}\"/" "$F"
             [ "$(node -p "require('./$F').version")" = "$next" ] || { echo "версия в $F не заменилась"; exit 1; }
-            git commit -q -m "Версия плагина $next" -- "$F"
-            if git push -q origin HEAD:main; then echo "версия: $cur → $next"; exit 0; fi
+            git commit -q -m "Версия плагина $next [skip ci]" -- "$F"
+            if git push -q "$to" HEAD:main; then echo "версия: $cur → $next"; exit 0; fi
             echo "main ушёл вперёд — повтор $i"
           done
           echo "не удалось запушить версию"; exit 1
