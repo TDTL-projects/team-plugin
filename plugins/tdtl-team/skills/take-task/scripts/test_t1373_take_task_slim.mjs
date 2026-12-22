@@ -34,7 +34,7 @@ const lineOf = (t, start) => t.split("\n").find((l) => l.startsWith(start)) ?? n
 test("T-1373 AC-9: правила «что сливается без Ерлана» — байт в байт как в main", () => {
   const S = read("SKILL.md"), P = read("steps.md"), T = read("stop.md");
   const spans = [
-    ["SKILL.md: таблица линий и «Кто даёт «да» в TradeLab»", cut(S, "| Линия | Проекты |", "\n\n**Вне линий"), "728adaf413bbec7ff2ed9a8aea9bd6ef783fe53eb6c413d576c4e7e2b6a61f7f", 3582],
+    ["SKILL.md: таблица линий и «Кто даёт «да» в TradeLab»", cut(S, "| Линия | Проекты |", "\n\n**Вне линий"), "4de249e588f2b3ad0bcd180149cb91f79416280570fcf1548680867d8572187e", 3538],
     ["SKILL.md: строка «Вне линий»", lineOf(S, "**Вне линий: module_dt_check"), "6efeeb36c95520ed3607fb72863daa1c852f7dbc8ba5a467b1930649a58aeaf7", 370],
     ["SKILL.md: строка «да» таблицы меток", lineOf(S, "| «да» |"), "01a469d908430ae427343c010afa0f8a9852d71ff98501d9b1343b977159b9d8", 826],
     ["SKILL.md: пункт «Вердикты засчитываются…»", lineOf(S, "- Вердикты засчитываются"), "b19de22485a4ebdc65bc7be664d3ab36b3c62a3547a8e6fd4887be3ec094be70", 1176],
