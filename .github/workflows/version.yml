@@ -57,7 +57,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for i in 1 2 3; do
-            git fetch -q origin main && git reset -q --hard origin/main
+            # двумя командами, не через &&: иначе сбой fetch не роняет шаг, и отчёт ниже взял бы неотправленный коммит версии (T-1564)
+            git fetch -q origin main
+            git reset -q --hard origin/main
             last=""
             for c in $(git log --format=%H -- "$F"); do
               if [ "$(ver "$c")" != "$(ver "$c^")" ]; then last=$c; break; fi

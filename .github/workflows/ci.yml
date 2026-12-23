@@ -86,4 +86,6 @@ jobs:
 
       - name: Отчёт о выпуске в Studio (T-1564)
         working-directory: .
-        run: node .github/system-release/test_system_release.mjs
+        run: |
+          node .github/system-release/test_system_release.mjs
+          node .github/system-release/test_bump_fetch.mjs
