@@ -83,3 +83,9 @@ jobs:
       - name: Допуск Studio — статус вместе с CI (T-1538)
         working-directory: .
         run: node .github/merge-gate/test_t1538_ci_status.mjs
+
+      - name: Отчёт о выпуске в Studio (T-1564)
+        working-directory: .
+        run: |
+          node .github/system-release/test_system_release.mjs
+          node .github/system-release/test_bump_fetch.mjs
