@@ -45,7 +45,7 @@ const FAST_HARD = ["секреты и стенд", "вход и правила �
 
 /** team-plugin: стоп-список — раздел CLAUDE.md, здесь — по путям. */
 const TP_RULES = [
-  [/^plugins\/tdtl-team\/skills\/(asterion|munin)\//, 3, "правила проверяющего — «да» Ерлана"],
+  [/^plugins\/tdtl-team\/skills\/(asterion|munin)\//, 3, "правила проверяющего — вердикт Астериона и «да» Наиля (Ф7)"],
   [/^plugins\/tdtl-team\/hooks\//, 3, "хуки — «да» Ерлана"],
   [/(^|\/)(settings\.json|\.mcp\.json|marketplace\.json)$/, 3, "настройки — «да» Ерлана"],
   [/^plugins\/tdtl-team\/skills\/take-task\//, 2, "take-task — правка проверок, проверяющий линии"],
