@@ -1,0 +1,5 @@
+plugins/tdtl-team/skills/dedal-dev/scripts/test_skill_rules.mjs
+plugins/tdtl-team/skills/dedal-dev/scripts/test_t1337_skill.mjs
+plugins/tdtl-team/skills/dedal-dev/scripts/test_t1337b_skill.mjs
+plugins/tdtl-team/skills/dedal-dev/scripts/test_t1568_status.mjs
+plugins/tdtl-team/skills/take-task/scripts/test_t1373_take_task_slim.mjs

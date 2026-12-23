@@ -38,7 +38,7 @@ test("T-1373 AC-9: правила «что сливается без Ерлан�
     ["SKILL.md: строка «Вне линий»", lineOf(S, "**Вне линий: module_dt_check"), "6efeeb36c95520ed3607fb72863daa1c852f7dbc8ba5a467b1930649a58aeaf7", 370],
     ["SKILL.md: строка «да» таблицы меток", lineOf(S, "| «да» |"), "9783a1605ce5aba08d2fb07fed297b1c25031b6dad8c7ac18cd965cc4014694e", 807],
     ["SKILL.md: пункт «Вердикты засчитываются…»", lineOf(S, "- Вердикты засчитываются"), "b19de22485a4ebdc65bc7be664d3ab36b3c62a3547a8e6fd4887be3ec094be70", 1176],
-    ["steps.md: п.9–10 до конца файла", cut(P, "## 9. Правки проверок и стоп-список"), "6f06ddc5dfd9577ef27f4fc382bf764e1e84bd8961e1494d20931b2af3db2962", 8019],
+    ["steps.md: п.9–10 до конца файла", cut(P, "## 9. Правки проверок и стоп-список"), "e5be60dfaf2cc700df75006a034b3d3257ca7535ac8cc7d715b161ac245da8c1", 8142],
     ["stop.md: п.4 до конца файла", cut(T, "4. Вернуться можно"), "0b1e9e9d031fb91f453ac9caff46b28b5b8b18a6e79b8437c518cdcfe3e8674c", 5755],
   ];
   for (const [name, s, hash, len] of spans) {
