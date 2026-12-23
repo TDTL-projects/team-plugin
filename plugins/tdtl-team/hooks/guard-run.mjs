@@ -1,7 +1,7 @@
 // Хук PreToolUse (T-1418, часть T-1206 п.3): два правила учёта, которые навык dedal-dev держал только текстом.
 // 1) Запуск Дедала: пишущий вызов трекера ключом «Дедал» — только после начала запуска `dev_run` `action: start` с run_key
 //    в этой сессии (T-1415); любой `dev_run` этим ключом — только с run_key. До начала можно: «Дедал: не беру …», «Дедал: отложено …»,
-//    «остановка» и «вопрос» (ранний выход, start.md), `dev_pause`, `take_for_dev`. Сессия Дедала — `whoami` этого подключения ответил «Дедал»
+//    «остановка» и «вопрос» (ранний выход, start.md), `dev_pause`, `take_for_dev`, `op_take`. Сессия Дедала — `whoami` этого подключения ответил «Дедал»
 //    (по расшифровке сессии, transcript_path). Люди, Астерион, Паровоз, Мунин и другие ключи — без изменений.
 // 2) Метка «автослияние» на PR tradelab-app — только в той же команде после `label-gate.mjs … &&` (dedal-dev/merge.md); снятие метки
 //    и другие метки — без изменений; tl-pm-demo (своё автослияние, label-gate нет) и DocsSystem — без изменений.
@@ -21,7 +21,7 @@ const WRITES = new Set(["create_task", "update_task", "add_worklog", "add_commen
   "decide_suggestion", "add_term", "update_term", "set_rule", "set_decision_item", "link_notes", "add_system_version", "add_assistant_version",
   "request_approval", "revoke_approval", "end_approval", "open_op", "op_step", "op_take", "op_out_of_turn", "op_limit", "op_area", "op_hot",
   "set_process", "set_catalog_status", "set_role"]);
-const BEFORE_START = new Set(["dev_pause", "take_for_dev", "take_next_for_dev"]);
+const BEFORE_START = new Set(["dev_pause", "take_for_dev", "take_next_for_dev", "op_take"]);
 
 // Расшифровка: вызовы и ответы. Ответ — текст результата (строка или блоки text).
 export function readTranscript(path) {
