@@ -6,12 +6,14 @@
 # так не теряется подъём, если GitHub отменил ожидающий запуск в очереди, и нет двойного подъёма в гонке.
 # От цикла: push с GITHUB_TOKEN не запускает workflow, push ключом — запускает, поэтому в коммите [skip ci]; ещё и условие на автора ниже. Слияние токеном Actions сценарий тоже не будит —
 # тогда кнопка (workflow_dispatch).
+# T-1564: отдельным шагом после подъёма сценарий сообщает Studio о выпуске, и растёт номер Системы (.github/system-release/system_release.mjs; там же список путей,
+# paths ниже повторяет его). Отчёт нужен и без подъёма версии. После слияния токеном Actions отчёт шлёт та же кнопка; повтор по тому же коммиту второго номера не даёт.
 name: Версия плагина
 
 on:
   push:
     branches: [main]
-    paths: ['plugins/tdtl-team/**']
+    paths: ['plugins/tdtl-team/**', 'CLAUDE.md', '.github/**', '.claude-plugin/**']
   workflow_dispatch:
 
 concurrency:
@@ -23,7 +25,7 @@ permissions:
 
 jobs:
   bump:
-    if: github.actor != 'github-actions[bot]'
+    if: github.actor != 'github-actions[bot]' && github.ref == 'refs/heads/main'   # кнопку можно нажать и на другой ветке
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: main-push   # только main: MAIN_PUSH_KEY лежит здесь, а не в секретах репозитория — сценарий другой ветки его не получит (T-1516)
@@ -72,3 +74,10 @@ jobs:
             echo "main ушёл вперёд — повтор $i"
           done
           echo "не удалось запушить версию"; exit 1
+
+      - name: Сообщить Studio о выпуске
+        env:
+          TRACKER_VERDICTS_URL: https://kmsqggxkoknheffzksyn.supabase.co/functions/v1/verdicts
+          TRACKER_VERDICTS_KEY: ${{ secrets.TRACKER_VERDICTS_KEY }}
+        run: |
+          node .github/system-release/system_release.mjs || echo "::warning::Номер Системы не записан: скрипт отчёта упал"
