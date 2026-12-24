@@ -108,10 +108,12 @@ export function latestAnyJsonl(base = process.env.CLAUDE_CONFIG_DIR || join(home
 }
 
 // Цены API за 1 млн токенов: [ввод, вывод, чтение кэша]; запись в кэш — 1,25× ввода (5 минут) и 2× (час).
-// Источник — справочник claude-api в Claude Code (таблица моделей и prompt-caching.md, кэш от 03.11.2026);
+// Источник — справочник claude-api в Claude Code (таблица моделей и prompt-caching.md, кэш от 10.12.2026);
 // поменялись цены или модель — поправить здесь и в тесте. Haiku 5.5 дороже на запросах длиннее 100 тыс. токенов;
 // чтение кэша Haiku 5.5 (0,01 и 0,05) отдельно в справочнике не названо — допущение по общему «~0,1× ввода».
 export const PRICES = {
+  "claude-opus-5-6": [4, 20, 0.2],
+  "claude-sonnet-5-6": [2, 10, 0.1],
   "claude-opus-5-5": [4, 20, 0.2],
   "claude-sonnet-5-5": [2, 10, 0.1],
   "claude-haiku-5-5": [0.1, 0.5, 0.01],
@@ -119,9 +121,11 @@ export const PRICES = {
 };
 const HAIKU_LONG = [0.5, 2.5, 0.05];
 
+const modelId = (model) => String(model ?? "").replace(/\[.*\]$/, "");
+
 /** Цена одного ответа модели в долларах или null (модели нет в PRICES). */
 export function priceOf(model, u) {
-  const id = String(model ?? "").replace(/\[.*\]$/, "");
+  const id = modelId(model);
   let p = PRICES[id];
   if (!p) return null;
   if (u.speed && u.speed !== "standard") return null;                                   // fast — другая цена
@@ -137,11 +141,11 @@ export function priceOf(model, u) {
     + w5 * pin * 1.25 + w1 * pin * 2) / 1e6;
 }
 
-/** Цена сессии по текстам расшифровок (ведущая + субагенты): usage — один раз на message.id во всех файлах,
- *  записи isSidechain считаются (это роли). Модель без цены — null. Нет ни одного ответа — null. */
-export function sessionCost(texts, since = null) {
+/** Ответы моделей из расшифровок (ведущая + субагенты): usage — один раз на message.id во всех файлах,
+ *  записи isSidechain считаются (это роли). Кривой since — пусто. */
+function answers(texts, since) {
   const from = since === null ? NaN : Date.parse(since);
-  if (since !== null && Number.isNaN(from)) return null;                                // кривой --since — без цены
+  if (since !== null && Number.isNaN(from)) return [];
   const seen = new Map();
   let anon = 0;
   for (const text of texts) {
@@ -157,9 +161,20 @@ export function sessionCost(texts, since = null) {
       seen.set(m.id ? `id:${m.id}` : `anon:${anon++}`, { model: m.model, u: m.usage });
     }
   }
-  if (!seen.size) return null;
+  return [...seen.values()];
+}
+
+/** T-1593: модели этого запуска, которых нет в PRICES: из-за одной такой вся сессия остаётся без цены. */
+export function unpriced(texts, since = null) {
+  return [...new Set(answers(texts, since).map((a) => modelId(a.model)).filter((id) => !Object.hasOwn(PRICES, id)))].sort();
+}
+
+/** Цена сессии по текстам расшифровок. Модель без цены, кривой since, нет ни одного ответа — null. */
+export function sessionCost(texts, since = null) {
+  const list = answers(texts, since);
+  if (!list.length) return null;
   let sum = 0;
-  for (const { model, u } of seen.values()) {
+  for (const { model, u } of list) {
     const c = priceOf(model, u);
     if (c === null) return null;
     sum += c;
@@ -237,8 +252,11 @@ export function main(argv) {
   try { text = file ? readFileSync(file, "utf8") : null; } catch { text = null; }
   const out = text === null ? {} : summarize(text);
   if (text !== null && Object.keys(out).length) {
-    const cost = sessionCost([text, ...subagentTexts(file)], since);
+    const texts = [text, ...subagentTexts(file)];
+    const cost = sessionCost(texts, since);
     if (cost !== null) out.cost_usd = cost;
+    const lost = cost === null ? unpriced(texts, since) : [];
+    if (lost.length) console.error(`цены нет: в PRICES (run-usage.mjs) нет модели ${lost.join(", ")}`);   // не в JSON: он целиком уходит в dev_run
     // T-0871: с --since — строки ролей этого запуска тем же выводом (строка «сессия» уходит в dev_run одним вызовом)
     if (since !== null && !Number.isNaN(Date.parse(since))) {
       const r = roleScan(file, since);
