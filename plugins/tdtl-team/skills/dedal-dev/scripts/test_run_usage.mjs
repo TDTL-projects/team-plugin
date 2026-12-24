@@ -1,7 +1,7 @@
 // node --test plugins/tdtl-team/skills/dedal-dev/scripts/test_*.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, utimesSync } from "node:fs";
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { projectDir, latestJsonl, latestAnyJsonl, summarize, main } from "./run-usage.mjs";
@@ -160,13 +160,13 @@ test("кривой или пустой --since — без цены, а не це
 // T-1593: с 22.12.2026 Дедал работает на 5.6, а таблица их не знала — 53 сессии подряд остались без цены
 import { unpriced } from "./run-usage.mjs";
 
-test("T-1593: Opus 5.6 и Sonnet 5.6 с ценой — ввод, вывод, чтение и запись кэша", () => {
+test("T-1593 AC-1: Opus 5.6 и Sonnet 5.6 с ценой — ввод, вывод, чтение и запись кэша", () => {
   const all = { ...usage(1e6, 1e6, 1e6, 2e6), cache_creation: { ephemeral_5m_input_tokens: 1e6, ephemeral_1h_input_tokens: 1e6 } };
   assert.equal(priceOf("claude-opus-5-6", all), 4 + 20 + 0.2 + 5 + 8);
   assert.equal(priceOf("claude-sonnet-5-6", all), 2 + 10 + 0.1 + 2.5 + 4);
 });
 
-test("T-1593: модели нет в таблице — цены нет, а её имя видно в stderr, не в JSON", () => {
+test("T-1593 AC-2: модели нет в таблице — цены нет, а её имя видно в stderr, не в JSON", () => {
   const dir = mkdtempSync(join(tmpdir(), "ru-unpriced-"));
   const f = join(dir, "s.jsonl");
   const at = "2026-12-24T10:00:00.000Z";
@@ -183,4 +183,13 @@ test("T-1593: модели нет в таблице — цены нет, а её
   assert.equal(err.length, 1);
   assert.match(err[0], /claude-novaya-9$/);
   assert.deepEqual(unpriced([rec({ type: "assistant", message: { id: "m", model: "claude-opus-5-6", usage: usage(1, 1) } })]), []);
+});
+
+test("T-1593 AC-2: ответ без имени модели назван «(без имени)»", () => {
+  assert.deepEqual(unpriced([rec({ type: "assistant", message: { id: "m", usage: usage(1, 1) } })]), ["(без имени)"]);
+});
+
+test("T-1593 AC-3: cost.md говорит, куда писать строку «цены нет»", () => {
+  const md = readFileSync(new URL("../cost.md", import.meta.url), "utf8");
+  assert.match(md, /«цены нет:[^»]*» — в `dev_run` её не передаёшь, пишешь в запись конца запуска/);
 });
