@@ -166,7 +166,7 @@ function answers(texts, since) {
 
 /** T-1593: модели этого запуска, которых нет в PRICES: из-за одной такой вся сессия остаётся без цены. */
 export function unpriced(texts, since = null) {
-  return [...new Set(answers(texts, since).map((a) => modelId(a.model)).filter((id) => !Object.hasOwn(PRICES, id)))].sort();
+  return [...new Set(answers(texts, since).map((a) => modelId(a.model) || "(без имени)").filter((id) => !Object.hasOwn(PRICES, id)))].sort();
 }
 
 /** Цена сессии по текстам расшифровок. Модель без цены, кривой since, нет ни одного ответа — null. */
