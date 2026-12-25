@@ -14,9 +14,9 @@ const MODES = ["готов", "имитация"];
 const COVER = ["исключение", "блокер"];
 const CHANGES = ["база", "доступ", "данные", "ci", "секреты"];
 const STATUSES = ["предложено", "действует", "заменено"];
-// Снимок op_hot_paths (миграция 0109 tl-pm-demo). Список на чтение Studio не отдаёт (инструмент op_hot его меняет); другой список - ключ --hot.
+// Снимок op_hot_paths (миграции 0109 и 0176 tl-pm-demo). Список на чтение Studio не отдаёт (инструмент op_hot его меняет); другой список - ключ --hot.
 export const HOT = [
-  ...["supabase/migrations/", "supabase/tests/", "supabase/functions/_shared/", "public/js/mock-supabase.js", "tests/playwright.config.js"].map((prefix) => ({ repo: "tl-pm-demo", prefix })),
+  ...["supabase/migrations/", "supabase/functions/_shared/", "public/js/mock-supabase.js", "tests/playwright.config.js"].map((prefix) => ({ repo: "tl-pm-demo", prefix })),
   ...["supabase/migrations/", "supabase/tests/"].map((prefix) => ({ repo: "tradelab-app", prefix })),
 ];
 
