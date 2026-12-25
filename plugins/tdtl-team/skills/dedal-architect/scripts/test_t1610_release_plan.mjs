@@ -143,6 +143,9 @@ test("участки: те же правила, что op_area_norm и op_area_c
   assert.deepEqual(areaNorm("tradelab-app", ["`./supabase/migrations/0200_x.sql`", "supabase/migrations/0201_y.sql", " src/a.ts "]), ["src/a.ts", "supabase/migrations/"]);
   assert.equal(cross(i("tradelab-app", "supabase/migrations/1.sql"), i("tradelab-app", "supabase/migrations/2.sql")), "supabase/migrations/");
   assert.equal(cross(i("docssystem", "supabase/migrations/1.sql"), i("docssystem", "supabase/migrations/2.sql")), null);
+  const db = (n) => i("tl-pm-demo", `db/t${n}`, `supabase/tests/t${n}_checks.sql`);
+  assert.equal(cross(db(1), db(2)), null, "разные объекты и свои файлы проверок трекера идут рядом (T-1614)");
+  assert.equal(cross(i("tl-pm-demo", "supabase/tests/a.sql"), i("tl-pm-demo", "supabase/tests/a.sql")), "supabase/tests/a.sql");
   assert.equal(cross(i("a", "src/lib/"), i("a", "src/lib/kp/x.ts")), "src/lib/");
   assert.equal(cross(i("a", "src/lib"), i("a", "src/library/")), "src/lib", "сравнение по началу строки, как в базе");
   assert.equal(cross(i("a", "src/x.ts"), i("b", "src/x.ts")), null, "разные репозитории не пересекаются");
