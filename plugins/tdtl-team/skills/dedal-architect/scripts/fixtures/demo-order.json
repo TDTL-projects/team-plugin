@@ -1,0 +1,28 @@
+{
+  "id": "AO-0001",
+  "version": 2,
+  "body": {
+    "title": "Демо 0.2: согласование предложения",
+    "goal": "Клиент получает и подтверждает актуальную редакцию предложения",
+    "scope": "Подготовка, исправление и подтверждение предложения",
+    "out_of_scope": "Реальные платежи",
+    "release": {
+      "product": "demo", "version": "0.2",
+      "processes": [
+        {"id": "DEMO-P1", "version": 4, "roles": ["брокер", "клиент"], "scenarios": [
+          {"id": "S1", "kind": "успех", "expected": "подтверждение текущей версии", "result": "пройден", "evidence": "demo/run-7/report"},
+          {"id": "S2", "kind": "отказ", "expected": "старая версия отклонена", "result": "пройден", "evidence": "demo/run-7/report"},
+          {"id": "S3", "kind": "исключение", "expected": "чужая компания не видит объект", "result": "не проверен", "evidence": null},
+          {"id": "S4", "kind": "восстановление", "expected": "повтор после сбоя не создаёт второго подтверждения", "result": "пройден", "evidence": "demo/run-7/report"}
+        ]},
+        {"id": "DEMO-P2", "version": 1, "roles": ["брокер"], "scenarios": [
+          {"id": "S5", "kind": "успех", "expected": "брокер выгружает историю версий", "result": "пройден", "evidence": "demo/run-7/report"},
+          {"id": "S6", "kind": "успех", "expected": "история хранится пять лет", "result": "не проверен", "evidence": null}
+        ]}
+      ],
+      "approvals": ["A-0001"],
+      "open_questions": [{"id": "Q1", "text": "S3 ожидает проверки изоляции", "blocks": ["S3"]}],
+      "data_limits": "только вымышленные данные", "return_to": "T-0001", "is_example": true
+    }
+  }
+}
