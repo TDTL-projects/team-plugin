@@ -1,6 +1,6 @@
 // node --test plugins/tdtl-team/skills/take-task/scripts/test_lane_gate_14.mjs
 // T-1200, пакет «да» Ерлана 12.12 09:03, пункт 1: take-task, «Метки в журнале» — вердикт по PR засчитывается по репозиторию PR
-// (tradelab-app, tl-pm-demo, team-plugin — только «Астерион»; DocsSystem — «Мунин» или «Наиль»), как в asterion и munin.
+// (tradelab-app, tl-pm-demo, team-plugin, tradelab-orda — только «Астерион»; DocsSystem — «Мунин» или «Наиль»), как в asterion и munin.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -13,7 +13,7 @@ const line = readFileSync(join(dir, "SKILL.md"), "utf8").split("\n").find((l) =>
 test("T-1200 AC-27: take-task — вердикт по PR засчитывается по репозиторию PR, по зерну — по линии задачи", () => {
   assert.ok(line, "нет пункта «Вердикты засчитываются…»");
   assert.match(line, /по репозиторию PR/);
-  assert.match(line, /tradelab-app, tl-pm-demo и team-plugin — только участник «Астерион»[^.]*по задаче P-08 тоже/);
+  assert.match(line, /tradelab-app, tl-pm-demo, team-plugin и tradelab-orda — только участник «Астерион»[^.]*по задаче P-08 тоже/);
   assert.match(line, /DocsSystem — участник «Мунин» или владелец линии — участник «Наиль»/);
   assert.match(line, /[Вв]ердикт по зерну — проверяющий линии задачи: P-08 — «Мунин» или «Наиль», остальные — «Астерион»/);
   assert.doesNotMatch(line, /по задаче P-08 запись участника «Астерион» — не вердикт/, "старое правило по линии");
