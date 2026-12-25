@@ -11,7 +11,7 @@
 - AC-6. По просьбе T-1614: строка «Участок» в образцах «Для разработки», работа с базой, выданная Studio, берётся.
 
 ## Проверки
-Новые: `dedal-dev/scripts/test_t1629_skill.mjs` (AC-1…AC-5), строки `needYes` в `.github/merge-gate/test_merge_gate.mjs` (AC-5). `test_t1629_2_skill.mjs` — замечания ревьюера и Астериона. Замки — `tests.lock`, `tests-2.lock` (и правленые принятые тесты), `tests-3.lock`.
+Новые: `dedal-dev/scripts/test_t1629_skill.mjs` (AC-1…AC-5), строки `needYes` в `.github/merge-gate/test_merge_gate.mjs` (AC-5). `test_t1629_2_skill.mjs` — замечания ревьюера и Астериона. Замки — `tests.lock`, `tests-2.lock` (и правленые принятые тесты), `tests-3.lock`, `tests-4.lock` (тот же `test_t1629_2_skill.mjs`: порядок для урока сверен ещё в описании агента, в `tl-pm-demo.md` и у Астериона).
 
 Свой тест под замком: `test_t1629_skill.mjs` — просьбу «одна просьба о принятых тестах» искал в `wave.md` п.11, теперь в п.13: просить можно только на открытый PR волны. Утверждение то же.
 

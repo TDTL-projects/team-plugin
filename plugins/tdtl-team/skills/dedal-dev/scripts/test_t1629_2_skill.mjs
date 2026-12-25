@@ -33,7 +33,12 @@ test("переходное исключение знают обе стороны
 
 test("урок вносится только под вердиктом Астериона (СП-122)", () => {
   assert.match(read("dedal-dev/lesson-candidate.md"), /правилом урок делает вердикт Астериона[^\n]*не сливается/);
-  assert.match(read("dedal-dev/fix-lesson.md"), /на готовую голову — просьба к Астериону[^\n]*метка — после вердикта/);
+  assert.match(read("dedal-dev/fix-lesson.md"), /на готовую голову — просьба к Астериону[^\n]*метка — после вердикта[^\n]*Так и в tl-pm-demo/);
+  assert.match(read("dedal-dev/tl-pm-demo.md"), /Исключение — PR вносит урок[^\n]*метку ставишь после вердикта/);
+  assert.match(read("asterion/2-checks-in-pr.md"), /\*\*PR вносит урок\*\*/);
+  const agent = all.find(([p]) => p.endsWith("lesson-checker.md"))[1];
+  assert.match(agent, /первый отсев/);
+  assert.doesNotMatch(agent, /вердикт последний/);
 });
 
 test("полоса: программы слияния и .github - не ниже 2 и с кнопкой Ф7 в причине; настройки и скрипт с сетью - 3", () => {
