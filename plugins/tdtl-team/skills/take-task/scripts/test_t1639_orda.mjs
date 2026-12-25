@@ -54,7 +54,7 @@ test("T-1639 AC-4: сторож тестов действует в tradelab-orda
 });
 
 test("T-1639 AC-5: навыки называют репозиторий Орды", () => {
-  for (const f of ["dedal-dev/SKILL.md", "dedal-dev/task.md", "take-task/SKILL.md", "take-task/steps.md", "dedal/SKILL.md", "asterion/SKILL.md", "asterion/5-human-pr.md", "munin/SKILL.md", "factory-setup/SKILL.md"])
+  for (const f of ["dedal-dev/SKILL.md", "dedal-dev/task.md", "dedal-dev/start.md", "take-task/SKILL.md", "take-task/steps.md", "dedal/SKILL.md", "asterion/SKILL.md", "asterion/5-human-pr.md", "asterion/3-after-merge.md", "munin/SKILL.md", "factory-setup/SKILL.md"])
     assert.match(read(`skills/${f}`), /tradelab-orda/, f);
   const own = read("skills/dedal-dev/tradelab-orda.md");
   assert.match(own, /«tradelab-orda PR N»/); assert.match(own, /Быстрого нет/);

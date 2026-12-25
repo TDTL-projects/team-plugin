@@ -10,7 +10,7 @@
 - AC-5. Навыки dedal-dev, take-task, dedal, asterion, munin, factory-setup называют репозиторий; отличия Орды — в `dedal-dev/tradelab-orda.md`.
 
 ## Что не делаем
-Проверку метки `label-gate.mjs` и `hooks/guard-run.mjs` на Орду не переносим: они написаны под tradelab-app, в Орде условия проверяет её автослияние с допуском Studio в режиме запрета.
+Проверку метки `label-gate.mjs` и `hooks/guard-run.mjs` на Орду не переносим: они написаны под tradelab-app, в Орде условия проверяет её автослияние с допуском Studio в режиме запрета. Прошёл ли ревьюер, в Орде программа не проверяет: это держится на навыке, как и в tl-pm-demo до отчёта в описании PR.
 
 ## Проверки
 Новые: `skills/take-task/scripts/test_t1639_orda.mjs` (AC-1…AC-5).
