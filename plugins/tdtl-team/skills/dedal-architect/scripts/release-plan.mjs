@@ -422,7 +422,7 @@ export function diffOrders(o1, o2, plan = null) {
   const touched = [...scenarios.removed, ...moved.map((s) => s.id)].sort();
   const out = { equal, scenarios, processes, fields, touched, notes: [] };
   if ([o1, o2].some((o) => o.body === o.rel || Object.keys(o.body).every((k) => k === "release"))) out.notes.push("в файле только release: goal, scope и другие поля заказа не сравнены");
-  if (plan && (!o1.id || o1.version === null)) out.notes.push("в файле заказа нет номера и версии: по ней ли написан план, не сверено");
+  if (plan && (!o1.id || o1.version === null)) out.notes.push("в файле заказа нет номера или версии: по ней ли написан план, не сверено");
   if (plan && ((o1.version !== null && plan.order.version !== o1.version) || (o1.id && plan.order.id !== o1.id))) throw new Error(`план написан по ${plan.order.id} версии ${plan.order.version}, а первым дан ${o1.id} версии ${o1.version}: сравнивай с версией плана`);
   if (plan) {
     const on = (ids) => plan.items.filter((i) => list(i.scenarios).some((s) => ids.has(s))).map((i) => i.key);

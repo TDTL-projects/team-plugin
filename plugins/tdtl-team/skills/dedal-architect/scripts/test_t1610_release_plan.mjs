@@ -344,3 +344,9 @@ test("PR и пункт: владелец репозитория в имени н
   const p = plan(), i = p.items.find((x) => x.pr); i.repo = `org/${i.repo}`; assert.deepEqual(check(p, { order: readOrder(raw()) }).errors, []);
   only("plan_shape", (q) => { q.is_example = "да"; });
 });
+
+test("командная строка: неполное сравнение - код 1, а не «отличий нет»", () => {
+  const d = mkdtempSync(join(tmpdir(), "t1610-")), o = raw(), f = join(d, "o.json");
+  writeFileSync(f, JSON.stringify({ id: o.id, version: o.version, body: { release: o.body.release } }));
+  const r = run("diff", f, f); assert.equal(r.code, 1); assert.match(r.out, /не проверено/); rmSync(d, { recursive: true });
+});
