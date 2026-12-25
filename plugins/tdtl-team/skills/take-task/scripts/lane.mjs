@@ -54,7 +54,7 @@ const TP_RULES = [
   [/^plugins\/tdtl-team\/skills\/dedal-dev\/scripts\//, 2, "сторожа и тесты dedal-dev — правка проверок, проверяющий линии"],
   [/^plugins\/tdtl-team\/skills\/dedal-dev\//, 2, "навык dedal-dev — правка проверок, проверяющий линии"],
   [/^CLAUDE\.md$/, 2, "правила репозитория — правка проверок, проверяющий линии"],
-  [/^\.github\//, 2, "сценарии GitHub и допуск — вердикт и кнопка Ф7"],
+  [/^\.github\//, 2, "CI и допуск — правка проверок, проверяющий линии и кнопка Ф7"],
 ];
 
 class InputError extends Error {}
