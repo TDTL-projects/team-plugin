@@ -1,0 +1,32 @@
+{
+  "order": {"id": "AO-0001", "version": 2}, "product": "demo", "release": "0.2", "is_example": true,
+  "decisions": ["ТА-001@1"],
+  "impact": [{"product": "orda", "affected": false, "why": "контракт версии предложения не использует"}],
+  "items": [
+    {"key": "K0", "kind": "задача", "title": "Таблица версий предложения", "goal": "у предложения есть версии, прежняя не правится", "repo": "tradelab-app",
+     "area": ["supabase/migrations/", "src/lib/kp/versions.ts"], "scenarios": ["S2"], "decisions": ["ТА-001@1"], "needs": [], "provides": ["kp.version@1"], "uses": [], "changes": ["база", "доступ"], "days": 1, "wave": 1, "chain": "А", "pr": "PR-1"},
+    {"key": "K1", "kind": "задача", "title": "Подтверждение текущей версии", "goal": "клиент подтверждает только последнюю версию, на старую получает понятный отказ", "repo": "tradelab-app",
+     "area": ["src/lib/kp/confirm.ts", "src/app/broker/kp/"], "scenarios": ["S1", "S2", "S4"], "decisions": ["ТА-001@1"], "needs": [{"key": "K0", "why": "нужна таблица версий"}, {"key": "K4", "why": "проверка организации, уже в main"}],
+     "provides": ["kp.confirmed@1"], "uses": [{"contract": "kp.version@1", "mode": "готов"}, {"contract": "org.member@1", "mode": "готов"}], "changes": [], "days": 1.5, "wave": 1, "chain": "А", "pr": "PR-1"},
+    {"key": "K2", "kind": "задача", "title": "Выгрузка истории версий", "goal": "брокер скачивает историю версий", "repo": "tradelab-app",
+     "area": ["src/app/broker/kp-history/"], "scenarios": ["S5"], "needs": [], "uses": [{"contract": "kp.version@1", "mode": "имитация"}], "changes": [], "days": 1, "wave": 1, "chain": "Б", "pr": "PR-2"},
+    {"key": "K3", "kind": "задача", "title": "Уведомление о подтверждении", "goal": "брокер видит, что клиент подтвердил версию", "repo": "tradelab-app",
+     "area": ["src/lib/notify/kp.ts"], "scenarios": ["S1"], "needs": [], "conflicts": [{"key": "K2", "why": "общий список событий"}],
+     "uses": [{"contract": "kp.confirmed@1", "mode": "имитация"}], "changes": [], "days": 0.5, "wave": 1, "chain": "Б", "pr": "PR-2"},
+    {"key": "K4", "kind": "готово", "title": "Членство в организации", "ref": "src/lib/org/member.ts@a1b2c3d", "repo": "tradelab-app", "provides": ["org.member@1"], "scenarios": []},
+    {"key": "K9", "kind": "задача", "title": "Сквозная проверка релиза", "goal": "выгрузка и уведомление работают с настоящими версиями", "repo": "tradelab-app",
+     "area": ["e2e/kp/"], "scenarios": ["S1", "S5"], "needs": [{"key": "K1", "why": "нужно настоящее подтверждение"}, {"key": "K2", "why": "проверяет выгрузку"}, {"key": "K3", "why": "проверяет уведомление"}],
+     "changes": [], "days": 0.5, "wave": 1, "chain": "А", "pr": "PR-3"}
+  ],
+  "coverage": [
+    {"scenario": "S3", "by": "блокер", "ref": "Q1", "why": "изоляция компаний не проверена"},
+    {"scenario": "S6", "by": "исключение", "ref": "D-0001", "why": "срок хранения переносим в следующий релиз"}
+  ],
+  "integration": [{"contract": "kp.version@1", "item": "K9"}, {"contract": "kp.confirmed@1", "item": "K9"}],
+  "prs": [
+    {"id": "PR-1", "repo": "tradelab-app", "to": "wave/1", "final": false},
+    {"id": "PR-2", "repo": "tradelab-app", "to": "wave/1", "final": false, "why_separate": "независимая цепочка: ждать базу ей незачем"},
+    {"id": "PR-3", "repo": "tradelab-app", "to": "wave/1", "final": false, "why_separate": "проверяет обе цепочки вместе, раньше их слияния невозможна"},
+    {"id": "PR-4", "repo": "tradelab-app", "to": "main", "final": true}
+  ]
+}

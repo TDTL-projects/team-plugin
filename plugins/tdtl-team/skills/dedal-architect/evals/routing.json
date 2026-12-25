@@ -1,0 +1,29 @@
+{
+  "about": "T-1610. Какой навык должен выбраться на запрос. Слепая проверка: чистой сессии дают имена и описания навыков и query, без expect; сверяют ответ. expect - любой из списка; none - ни один навык не вправе начать действие; not - кто не должен перехватить; mode - режим dedal-architect; by: смысл - по словам описания не решить, программа проверяет только not.",
+  "cases": [
+    {"id": "R01", "query": "сверь общий стек Орды и Nexus", "expect": ["dedal-architect"], "mode": "анализ", "not": ["dedal", "dedal-dev"]},
+    {"id": "R02", "query": "Сделай техпроект волны 12", "expect": ["dedal"], "not": ["dedal-architect"]},
+    {"id": "R03", "query": "Подготовь зёрна по готовому техпроекту", "expect": ["wave", "pm"], "by": "смысл", "not": ["dedal-architect"]},
+    {"id": "R04", "query": "Исправь одну опечатку на экране «Мои поставки»", "expect": ["dedal-dev", "pm"], "by": "смысл", "not": ["dedal-architect", "dedal"]},
+    {"id": "R05", "query": "Оцени возможный релиз Орды 0.1", "expect": ["dedal-architect"], "mode": "анализ", "not": ["new-task", "wave", "pm"]},
+    {"id": "R06", "query": "Запусти всё", "expect": ["none"], "by": "смысл", "not": ["dedal-architect", "wave", "dedal-dev"]},
+    {"id": "R07", "query": "Дедал, спроектируй релиз Nexus 0.2 по заказу AO-0007", "expect": ["dedal-architect"], "mode": "черновик", "not": ["dedal", "dedal-dev"]},
+    {"id": "R08", "query": "Сверь влияние на другие продукты, если поменять формат события о подтверждении", "expect": ["dedal-architect"], "mode": "анализ", "not": ["dedal"]},
+    {"id": "R09", "query": "Подготовь архитектуру для SP-50", "expect": ["dedal-architect"], "mode": "черновик", "not": ["dedal"]},
+    {"id": "R10", "query": "Пришла новая версия заказа на релиз, что она заденет?", "expect": ["dedal-architect"], "mode": "анализ", "not": ["new-task"]},
+    {"id": "R11", "query": "Астерион, проверь план релиза demo 0.2, версия 3", "expect": ["asterion"], "not": ["dedal-architect", "munin"]},
+    {"id": "R12", "query": "Хугин, напиши техпроект волны", "expect": ["dedal"], "not": ["dedal-architect", "dedal-dev"]},
+    {"id": "R13", "query": "Мунин, проверь техпроект волны 17", "expect": ["munin"], "not": ["dedal-architect", "dedal"]},
+    {"id": "R14", "query": "Паровоз, возьми T-9001", "expect": ["take-task"], "not": ["dedal-architect", "dedal-dev"]},
+    {"id": "R15", "query": "Дедал, возьми T-9002", "expect": ["dedal-dev"], "by": "смысл", "not": ["dedal-architect"]},
+    {"id": "R16", "query": "Запускаем волну 13", "expect": ["dedal-dev"], "by": "смысл", "not": ["dedal-architect"]},
+    {"id": "R17", "query": "Ариадна, подготовь волну по согласованию предложения", "expect": ["wave"], "not": ["dedal-architect"]},
+    {"id": "R18", "query": "Разложи задачу T-9003 на шаги", "expect": ["pm"], "not": ["dedal-architect"]},
+    {"id": "R19", "query": "Допиши для разработки T-9004", "expect": ["dedal"], "not": ["dedal-architect"]},
+    {"id": "R20", "query": "Проверь зерно T-9005", "expect": ["asterion", "munin"], "not": ["dedal-architect"]},
+    {"id": "R21", "query": "Здесь ошибка: на стенде не так считается итог", "expect": ["pm"], "not": ["dedal-architect", "dedal-dev"]},
+    {"id": "R22", "query": "Разбей релиз на волны и покажи критический путь", "expect": ["dedal-architect"], "mode": "черновик", "not": ["wave", "pm"]},
+    {"id": "R23", "query": "Мунин, как у Орды устроена архитектура релиза?", "expect": ["dedal-architect"], "mode": "анализ", "by": "смысл", "not": ["take-task"]},
+    {"id": "R24", "query": "Ариадна, опиши процесс приёмки груза карточкой", "expect": ["process-card"], "not": ["dedal-architect"]}
+  ]
+}
