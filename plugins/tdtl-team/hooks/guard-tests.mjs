@@ -1,6 +1,6 @@
 // Хук PreToolUse (T-1140 п.14): не даёт править готовый замок тестов и добавлять .skip/.only в тесты.
 // Читает JSON со stdin. Только чтение git (rev-parse, cat-file); сеть и запись файлов не используются.
-// Действует только в tradelab-app и tl-pm-demo (владелец TDTL-projects): репозиторий определяется чтением .git/config, без запуска команд.
+// Действует только в tradelab-app, tl-pm-demo и tradelab-orda (владелец TDTL-projects): репозиторий определяется чтением .git/config, без запуска команд.
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync, readFileSync, statSync } from "node:fs";
 import { resolve, dirname, relative, join, basename } from "node:path";
@@ -28,7 +28,7 @@ function inScope(start) {
           if (existsSync(cd)) gitdir = resolve(gitdir, readFileSync(cd, "utf8").trim());
         }
         const cfg = readFileSync(join(gitdir, "config"), "utf8");
-        return /^\s*url\s*=\s*\S*[\/:]TDTL-projects\/(tradelab-app|tl-pm-demo)(\.git)?\/?\s*$/im.test(cfg);
+        return /^\s*url\s*=\s*\S*[\/:]TDTL-projects\/(tradelab-app|tl-pm-demo|tradelab-orda)(\.git)?\/?\s*$/im.test(cfg);
       }
       const up = dirname(dir);
       if (up === dir) return false;

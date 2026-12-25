@@ -34,10 +34,10 @@ const lineOf = (t, start) => t.split("\n").find((l) => l.startsWith(start)) ?? n
 test("T-1373 AC-9: правила «что сливается без Ерлана» — байт в байт как в main", () => {
   const S = read("SKILL.md"), P = read("steps.md"), T = read("stop.md");
   const spans = [
-    ["SKILL.md: таблица линий и «Кто даёт «да» в TradeLab»", cut(S, "| Линия | Проекты |", "\n\n**Вне линий"), "01c6082609ee7bb544072bcce952580f61172532aaf76f7fb255f47fd75e9c98", 3682],
+    ["SKILL.md: таблица линий и «Кто даёт «да» в TradeLab»", cut(S, "| Линия | Проекты |", "\n\n**Вне линий"), "97854ce2fa5a904b61c3b691a066a03c0c52191f0e63af6569b09e49ea12d6e5", 3697],
     ["SKILL.md: строка «Вне линий»", lineOf(S, "**Вне линий: module_dt_check"), "6efeeb36c95520ed3607fb72863daa1c852f7dbc8ba5a467b1930649a58aeaf7", 370],
     ["SKILL.md: строка «да» таблицы меток", lineOf(S, "| «да» |"), "9783a1605ce5aba08d2fb07fed297b1c25031b6dad8c7ac18cd965cc4014694e", 807],
-    ["SKILL.md: пункт «Вердикты засчитываются…»", lineOf(S, "- Вердикты засчитываются"), "b19de22485a4ebdc65bc7be664d3ab36b3c62a3547a8e6fd4887be3ec094be70", 1176],
+    ["SKILL.md: пункт «Вердикты засчитываются…»", lineOf(S, "- Вердикты засчитываются"), "0d761da344cc2e235423f970ae5930f9148334267d9ac7e842fefa28c9bcc326", 1191],
     ["steps.md: п.9–10 до конца файла", cut(P, "## 9. Правки проверок и стоп-список"), "b4d7a3eaa9890a8c415c7eef6534f27c4f4a992303e4457dee683ae6107b701c", 8104],
     ["stop.md: п.4 до конца файла", cut(T, "4. Вернуться можно"), "0b1e9e9d031fb91f453ac9caff46b28b5b8b18a6e79b8437c518cdcfe3e8674c", 5755],
   ];

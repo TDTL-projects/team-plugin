@@ -41,8 +41,8 @@ test("T-1200 AC-16: reviewer — блокер: файл:строка, что н�
   }
 });
 
-test("T-1200 AC-17: вердикт по репозиторию PR — tradelab-app, tl-pm-demo, team-plugin только Астерион; DocsSystem — Мунин или Наиль", () => {
-  const RULE = /tradelab-app, tl-pm-demo и team-plugin — только участник «Астерион»; DocsSystem — «Мунин» или «Наиль»/;
+test("T-1200 AC-17: вердикт по репозиторию PR — tradelab-app, tl-pm-demo, team-plugin, tradelab-orda только Астерион; DocsSystem — Мунин или Наиль", () => {
+  const RULE = /tradelab-app, tl-pm-demo, team-plugin и tradelab-orda — только участник «Астерион»; DocsSystem — «Мунин» или «Наиль»/;
   for (const sk of ["asterion", "munin"]) {
     const p = para(read(`skills/${sk}/SKILL.md`), "Версия в вердикте");
     assert.match(p, RULE, `${sk}: правило по репозиторию`);

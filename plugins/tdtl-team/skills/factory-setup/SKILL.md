@@ -17,7 +17,7 @@ description: Настройка Фабрики на аккаунте Claude, г�
 ## Шаг 2. Подключения
 Проверь сам и скажи только, чего не хватает:
 - **Трекер Дедала**: `whoami` отвечает «Дедал». Подключений трекера может быть несколько — вызови `whoami` у каждого. Нет такого — подключение с ключом Дедала ставит Наиль; дальше не идём.
-- **GitHub**: видны репозитории `TDTL-projects/tl-pm-demo`, `TDTL-projects/team-plugin`, `TDTL-projects/tradelab-app`, у аккаунта есть право записи. Не видны — https://claude.ai/connect-github; войти получилось, а репозиториев нет — доступ в организации даёт Наиль.
+- **GitHub**: видны репозитории `TDTL-projects/tl-pm-demo`, `TDTL-projects/team-plugin`, `TDTL-projects/tradelab-app`, `TDTL-projects/tradelab-orda`, у аккаунта есть право записи. Не видны — https://claude.ai/connect-github; войти получилось, а репозиториев нет — доступ в организации даёт Наиль.
 - **Плагин** `tdtl-team` включён, в нём есть навык `dedal-dev`. Нет — приложение Claude: «Персонализация» → «Плагины» → «Добавить маркетплейс» → `TDTL-projects/team-plugin`.
 
 ## Шаг 3. Задача Дедала
