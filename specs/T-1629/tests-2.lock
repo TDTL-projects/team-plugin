@@ -1,0 +1,7 @@
+plugins/tdtl-team/skills/dedal-dev/scripts/test_t1629_2_skill.mjs
+plugins/tdtl-team/skills/dedal-dev/scripts/test_t1472_skill.mjs
+plugins/tdtl-team/skills/dedal-dev/scripts/test_t1199_skill.mjs
+plugins/tdtl-team/skills/dedal-dev/scripts/test_t1204_group_checks.mjs
+plugins/tdtl-team/skills/take-task/scripts/test_lane_gate_13.mjs
+plugins/tdtl-team/skills/take-task/scripts/test_t1373_take_task_slim.mjs
+.github/merge-gate/test_merge_gate.mjs

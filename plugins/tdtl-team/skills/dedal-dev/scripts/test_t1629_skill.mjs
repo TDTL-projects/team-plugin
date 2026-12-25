@@ -25,7 +25,7 @@ test("правки проверок в волне: принятые тесты -
   const l = para(read("dedal-dev/wave.md"), "- **правки проверок**");
   assert.match(l, /один на волну/);
   assert.match(l, /Доступ, деньги, данные, CI, сторожа, слияние[^:]*: вердикт сразу, на голову этого PR/);
-  assert.match(para(read("dedal-dev/wave.md"), "**11. "), /одна просьба о принятых тестах/);
+  assert.match(para(read("dedal-dev/wave.md"), "**13. "), /одна просьба о принятых тестах/);
   assert.match(read("asterion/2-checks-in-pr.md"), /правки принятых тестов смотришь один раз/);
 });
 

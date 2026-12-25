@@ -47,13 +47,14 @@ const FAST_HARD = ["секреты и стенд", "вход и правила �
 const TP_RULES = [
   [/^plugins\/tdtl-team\/skills\/(asterion|munin)\//, 3, "правила проверяющего — вердикт Астериона"],
   [/^plugins\/tdtl-team\/hooks\//, 3, "хуки — кнопка Ф7"],
-  [/(^|\/)(settings\.json|\.mcp\.json|marketplace\.json)$/, 3, "настройки — кнопка Ф7"],
+  [/(^|\/)(settings(\.local)?\.json|\.mcp\.json|marketplace\.json)$/, 3, "настройки — кнопка Ф7"],
+  [/^plugins\/tdtl-team\/skills\/(take-task\/scripts\/(gate|lane)|dedal-dev\/scripts\/label-gate)\.mjs$/, 2, "программа, которая решает, что сливать, — вердикт и кнопка Ф7"],
   [/^plugins\/tdtl-team\/skills\/take-task\//, 2, "take-task — правка проверок, проверяющий линии"],
   [/^plugins\/tdtl-team\/agents\/(reviewer|spec-tests|dev-checker|dev-tester)\.md$/, 2, "ревьюер, тесты до кода, проверяющий, тестировщик — правка проверок, проверяющий линии"],
   [/^plugins\/tdtl-team\/skills\/dedal-dev\/scripts\//, 2, "сторожа и тесты dedal-dev — правка проверок, проверяющий линии"],
   [/^plugins\/tdtl-team\/skills\/dedal-dev\//, 2, "навык dedal-dev — правка проверок, проверяющий линии"],
   [/^CLAUDE\.md$/, 2, "правила репозитория — правка проверок, проверяющий линии"],
-  [/^\.github\/workflows\//, 2, "CI — правка проверок, проверяющий линии"],
+  [/^\.github\//, 2, "сценарии GitHub и допуск — вердикт и кнопка Ф7"],
 ];
 
 class InputError extends Error {}
@@ -202,7 +203,7 @@ export function lane({ repo, complexity, changed, stopList, fastMode, risky, tas
     if (!changed.trim()) throw new InputError("--changed пуст — ветка без изменений или git не ответил");
     if (risky === undefined) throw new InputError("нет --risky (team-plugin): файл с найденными grep строками, пустой — ничего не найдено");
     reasons.push(...pathReasons(parseChanged(changed), { own, foreign }));
-    if (risky.trim()) reasons.push({ lane: 3, path: "дифф", why: "скрипт с внешними командами, сетью или удалением файлов — «да» Ерлана" });
+    if (risky.trim()) reasons.push({ lane: 3, path: "дифф", why: "скрипт с внешними командами, сетью или удалением файлов — вердикт и кнопка Ф7" });
   }
   else {
     if (stopList === undefined) throw new InputError("нет --stop-list");

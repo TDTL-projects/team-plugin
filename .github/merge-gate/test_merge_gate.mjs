@@ -17,7 +17,7 @@ for (const p of ['plugins/tdtl-team/skills/pm/SKILL.md', 'README.md', 'plugins/t
 assert.equal(needReview([f('plugins/tdtl-team/skills/pm/old.md', 'plugins/tdtl-team/skills/asterion/old.md')]).need, true, 'переименование из-под правила');
 
 // need_yes (T-1629, D-0209): кнопка - только права и программы слияния; всё, что ждёт кнопку, ждёт и вердикт
-for (const p of ['.github/workflows/ci.yml', '.github/merge-gate/merge_gate.mjs', '.github/system-release/bump.mjs', 'plugins/tdtl-team/hooks/hooks.json',
+for (const p of ['.github/workflows/ci.yml', '.github/workflows/test_deploy.yml', '.github/workflows/test_x.yaml', '.github/workflows/test_x.mjs', '.github/actions/a/test_b/action.yml', '.github/merge-gate/test_run.sh', '.github/CODEOWNERS', '.github/merge-gate/merge_gate.mjs', '.github/system-release/bump.mjs', 'plugins/tdtl-team/hooks/hooks.json',
   '.claude-plugin/marketplace.json', 'plugins/tdtl-team/.mcp.json', '.claude/settings.json', '.claude/settings.local.json',
   'plugins/tdtl-team/skills/take-task/scripts/gate.mjs', 'plugins/tdtl-team/skills/take-task/scripts/lane.mjs', 'plugins/tdtl-team/skills/dedal-dev/scripts/label-gate.mjs']) {
   assert.equal(needYes([f(p)]), true, p); assert.equal(needReview([f(p)]).need, true, `вердикт: ${p}`);

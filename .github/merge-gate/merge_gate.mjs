@@ -23,11 +23,12 @@ const REVIEW = [
   [/^CLAUDE\.md$/, 'стоп-список'],
 ];
 // Кнопка человека (need_yes) - только права и то, что решает о слиянии (CLAUDE.md, «Стоп-список»; СП-89, D-0209). Остальные правки
-// проверок держит вердикт. Тесты этих программ кнопки не ждут: их ослабление видит вердикт.
+// проверок держит вердикт. Тесты программ (.github/<папка>/test_*.mjs|js|py) кнопки не ждут: их ослабление видит вердикт.
+// В workflows/ исключения нет: GitHub запустит там файл с любым именем.
 const KEY = [
   /^plugins\/tdtl-team\/hooks\//,
   /(^|\/)(settings(\.local)?\.json|\.mcp\.json|marketplace\.json)$/,
-  /^\.github\/(?!.*(^|\/)test_[^/]*$)/,
+  /^\.github\/(?!(?!workflows\/)[^/]+\/test_[^/]*\.(mjs|js|py)$)/,
   /^plugins\/tdtl-team\/skills\/(take-task\/scripts\/(gate|lane)|dedal-dev\/scripts\/label-gate)\.mjs$/,
 ];
 const paths = (f) => [f.filename, f.previous_filename].filter(Boolean);
