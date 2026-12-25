@@ -22,11 +22,22 @@ const REVIEW = [
   [/(^|\/)(settings(\.local)?\.json|\.mcp\.json|marketplace\.json)$/, 'настройки'],
   [/^CLAUDE\.md$/, 'стоп-список'],
 ];
+// Кнопка человека (need_yes) - только права и то, что решает о слиянии (CLAUDE.md, «Стоп-список»; СП-89, D-0209). Остальные правки
+// проверок держит вердикт. Тесты этих программ кнопки не ждут: их ослабление видит вердикт.
+const KEY = [
+  /^plugins\/tdtl-team\/hooks\//,
+  /(^|\/)(settings(\.local)?\.json|\.mcp\.json|marketplace\.json)$/,
+  /^\.github\/(?!.*(^|\/)test_[^/]*$)/,
+  /^plugins\/tdtl-team\/skills\/(take-task\/scripts\/(gate|lane)|dedal-dev\/scripts\/label-gate)\.mjs$/,
+];
+const paths = (f) => [f.filename, f.previous_filename].filter(Boolean);
+export const needYes = (files) => (files ?? []).some((f) => paths(f).some((p) => KEY.some((re) => re.test(p))));
+
 // files - [{filename, previous_filename?}] из GET /pulls/N/files: переименование считается и по старому пути (увести файл из-под правила нельзя).
 export function needReview(files) {
   const why = [];
   for (const f of files ?? []) {
-    for (const p of [f.filename, f.previous_filename].filter(Boolean)) {
+    for (const p of paths(f)) {
       const hit = REVIEW.find(([re]) => re.test(p));
       if (hit) { why.push(`${p} — ${hit[1]}`); break; }
     }
@@ -144,7 +155,7 @@ async function main() {
   if ((await gh('GET', `/pulls/${n}`)).head.sha !== sha) { console.log(`PR #${n}: голова сдвинулась — жду следующего запуска`); return; }
   const review = needReview(files);
   const gate = await callGate({ url: process.env.TRACKER_VERDICTS_URL ?? '', key: (process.env.TRACKER_VERDICTS_KEY ?? '').trim(),
-    body: { repo: repo.split('/').pop(), pr: n, sha, need_review: review.need, need_yes: review.need, task_id: taskOf(pr.head.ref, pr.title) ?? undefined } });
+    body: { repo: repo.split('/').pop(), pr: n, sha, need_review: review.need, need_yes: needYes(files), task_id: taskOf(pr.head.ref, pr.title) ?? undefined } });
   console.log(`PR #${n} ${sha.slice(0, 7)}: need_review=${review.need}${review.why.length ? ` (${review.why.join('; ')})` : ''}; Studio: ${gate.state} — ${gate.description}`);
   // все страницы: на голове после перезапусков CI проверок может быть больше сотни
   const pages = async (path, key) => {

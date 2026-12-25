@@ -1,7 +1,7 @@
 // node .github/merge-gate/test_merge_gate.mjs - T-1515: допуск Studio для team-plugin (чистые функции, сеть подменена).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CONTEXT, callGate, gateState, needReview, taskOf } from './merge_gate.mjs';
+import { CONTEXT, callGate, gateState, needReview, needYes, taskOf } from './merge_gate.mjs';
 
 const SHA = 'c'.repeat(40);
 const f = (filename, previous_filename) => ({ filename, previous_filename });
@@ -15,6 +15,18 @@ for (const p of ['plugins/tdtl-team/skills/asterion/SKILL.md', 'plugins/tdtl-tea
 for (const p of ['plugins/tdtl-team/skills/pm/SKILL.md', 'README.md', 'plugins/tdtl-team/agents/dev-tester.md', 'specs/T-0001/spec.md'])
   assert.equal(needReview([f(p)]).need, false, p);
 assert.equal(needReview([f('plugins/tdtl-team/skills/pm/old.md', 'plugins/tdtl-team/skills/asterion/old.md')]).need, true, 'переименование из-под правила');
+
+// need_yes (T-1629, D-0209): кнопка - только права и программы слияния; всё, что ждёт кнопку, ждёт и вердикт
+for (const p of ['.github/workflows/ci.yml', '.github/merge-gate/merge_gate.mjs', '.github/system-release/bump.mjs', 'plugins/tdtl-team/hooks/hooks.json',
+  '.claude-plugin/marketplace.json', 'plugins/tdtl-team/.mcp.json', '.claude/settings.json', '.claude/settings.local.json',
+  'plugins/tdtl-team/skills/take-task/scripts/gate.mjs', 'plugins/tdtl-team/skills/take-task/scripts/lane.mjs', 'plugins/tdtl-team/skills/dedal-dev/scripts/label-gate.mjs']) {
+  assert.equal(needYes([f(p)]), true, p); assert.equal(needReview([f(p)]).need, true, `вердикт: ${p}`);
+}
+for (const p of ['plugins/tdtl-team/skills/asterion/SKILL.md', 'plugins/tdtl-team/skills/munin/x.md', 'plugins/tdtl-team/skills/take-task/steps.md', 'plugins/tdtl-team/skills/dedal-dev/wave.md',
+  'plugins/tdtl-team/skills/take-task/scripts/test_gate.mjs', '.github/merge-gate/test_merge_gate.mjs', 'plugins/tdtl-team/agents/reviewer.md', 'CLAUDE.md', 'README.md'])
+  assert.equal(needYes([f(p)]), false, p);
+assert.equal(needYes([f('plugins/tdtl-team/old.json', 'plugins/tdtl-team/hooks/hooks.json')]), true, 'увести хук переименованием нельзя');
+assert.equal(needYes([]), false);
 
 // success - только allowed === true на тот же SHA без блокеров
 assert.equal(gateState({ allowed: true, blockers: [], checks: [] }, SHA).state, 'success');

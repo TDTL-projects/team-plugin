@@ -32,18 +32,19 @@ test("T-1200 AC-26: munin — форма раздела «Для разрабо�
 test("T-1200 AC-24: asterion/1-tech-and-seeds.md делится на два — техпроект в 1-tech.md, зёрна остаются; ссылки ведут в нужный файл", () => {
   const tech = read("skills/asterion/1-tech.md");
   const seeds = read("skills/asterion/1-tech-and-seeds.md");
-  assert.match(tech, /^### Техпроект до зёрен$/m);
-  assert.doesNotMatch(seeds, /^### Техпроект до зёрен$/m);
+  assert.match(tech, /^### Техпроект волны$/m);   // T-1629 (D-0209): волна - одним заходом
+  assert.doesNotMatch(seeds, /^### Техпроект (до зёрен|волны)$/m);
+  assert.match(seeds, /\*\*Волна — одним заходом\*\*/);
   assert.match(seeds, /^### Зёрна перед «К работе»$/m);
   assert.match(tech, /`1-tech-and-seeds\.md`/, "техпроект называет, где начало раздела и вес замечаний");
   assert.match(seeds, /`1-tech\.md`/, "зёрна называют, где техпроект");
   for (const [f, t] of [["1-tech.md", tech], ["1-tech-and-seeds.md", seeds]]) assert.ok(Buffer.byteLength(t) < 30000, `${f}: ${Buffer.byteLength(t)} байт`);
   const sk = read("skills/asterion/SKILL.md");
-  assert.match(sk, /^\| техпроект волны до зёрен \| `1-tech\.md`/m, "строка таблицы разделов — техпроект");
+  assert.match(sk, /^\| волна: техпроект и зёрна одним заходом \(D-0209\) \| `1-tech-and-seeds\.md`[^|\n]*`1-tech\.md`/m, "строка таблицы разделов — техпроект");
   assert.match(sk, /^\| зёрна перед «К работе»; правка проверок вне зерна \| `1-tech-and-seeds\.md`/m, "строка таблицы разделов — зёрна");
   assert.match(sk, /Исключение: в `1-tech\.md`, в списке «держит» у техпроекта/);
-  assert.match(read("skills/dedal-dev/wave.md"), /`asterion\/1-tech\.md`, «Техпроект до зёрен»/);
-  assert.match(read("agents/dev-checker.md"), /техпроект до зёрен — `asterion\/1-tech\.md`/);
+  assert.match(read("skills/dedal-dev/wave.md"), /`asterion\/1-tech-and-seeds\.md`, «Волна — одним заходом»/);
+  assert.match(read("agents/dev-checker.md"), /техпроект волны — `asterion\/1-tech\.md`/);
   assert.ok(existsSync(join(plugin, "skills/asterion/1-tech.md")));
 });
 
