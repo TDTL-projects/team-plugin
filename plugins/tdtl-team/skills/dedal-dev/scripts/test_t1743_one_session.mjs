@@ -37,9 +37,16 @@ test("тесты и замок — отдельным коммитом до ко
   assert.match(p, /закрывает тесты и от того, кто их писал/);
   const c = part(dd("refs/one-session.md"), "Проверяешь ты, до ревьюера");
   assert.match(c, /git show --stat/);
-  assert.match(c, /`spec-tests`/);
+  assert.match(c, /`git reflog <ветка>`/);
+  assert.match(c, /Красный прогон[^\n]*`git worktree` на `<хеш>`/);
+  assert.match(c, /`spec-tests` с пометкой «после одной сессии/);
+  assert.match(c, /Ревьюеру в промпт[^\n]*доступ, вход, деньги/);
+  const st = line(read("agents", "spec-tests.md"), "**После одной сессии**");
+  assert.match(st, /под следующим замком[^\n]*Красный прогон — на коммите <хеш>/);
+  assert.match(read("agents", "reviewer.md"), /«тесты и код писала одна сессия»[^\n]*по смыслу[^\n]*блокер/);
   const e = part(read("agents", "dev-executor.md"), "Тесты и код одной сессией");
   assert.match(e, /до первой строки кода/);
+  assert.match(e, /`amend`, `fixup`, `rebase`, `reset`/);
   assert.match(e, /СТОП: тесты нужны отдельной сессией/);
 });
 
@@ -48,7 +55,7 @@ test("круги проверки волны: без разрешений, по�
   const w = dd("refs/wave-rounds.md");
   assert.match(w, /Разрешения на новый круг не просишь/);
   assert.match(w, /только на исправленное и задетое/);
-  assert.match(w, /После третьего круга[^\n]*меняешь подход/);
+  assert.match(w, /Третий круг кончился с «держит» — меняешь подход/);
   assert.match(w, /Дыра в доступе, входе, деньгах или данных держит/);
   assert.doesNotMatch(dd("wave.md"), /четвёртого нет/);
   const a = line(read("skills", "asterion", "1-tech-and-seeds.md"), "**После третьего круга**");
@@ -56,7 +63,9 @@ test("круги проверки волны: без разрешений, по�
   assert.match(a, /Так нельзя с доступом, входом, деньгами, данными клиентов[^\n]*держат в любом круге/);
 });
 
-test("обязательный тест не теряется: пишет шаг тестов, сверяет ревьюер", () => {
+test("обязательный тест не теряется: переносит взявший задачу, пишет шаг тестов, сверяет ревьюер", () => {
+  assert.match(line(read("skills", "take-task", "steps.md"), "- **Факты.**"), /«обязательный тест: …»[^\n]*дословно[^\n]*в промпт ревьюеру/);
+  assert.match(line(read("skills", "asterion", "1-tech-and-seeds.md"), "**После третьего круга**"), /только волна[^\n]*строку повторяешь/);
   assert.match(read("agents", "spec-tests.md"), /«обязательный тест: …»[^\n]*пропустить её нельзя/);
-  assert.match(read("agents", "reviewer.md"), /«обязательный тест: …»[^\n]*без теста/);
+  assert.match(read("agents", "reviewer.md"), /«обязательный тест: …»[^\n]*без теста — тоже/);
 });
