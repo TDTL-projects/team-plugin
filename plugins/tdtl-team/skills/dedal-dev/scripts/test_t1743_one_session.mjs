@@ -37,7 +37,7 @@ test("тесты и замок — отдельным коммитом до ко
   assert.match(p, /закрывает тесты и от того, кто их писал/);
   const c = part(dd("refs/one-session.md"), "Проверяешь ты, до ревьюера");
   assert.match(p, /Сразу за ним — `git push` ветки, один раз, без PR/);
-  assert.match(c, /голова ветки на GitHub[^\n]*до твоего первого пуша[^\n]*git show --stat[^\n]*merge-base --is-ancestor/);
+  assert.match(c, /голова ветки на GitHub[^\n]*до твоего следующего пуша[^\n]*git show --stat[^\n]*merge-base --is-ancestor/);
   assert.match(c, /Красный прогон[^\n]*`git worktree` на этом коммите/);
   assert.match(c, /Не сошлось хоть одно[^\n]*новая ветка[^\n]*`spec-tests`, потом `dev-executor`/);
   assert.match(c, /`spec-tests` с пометкой «после одной сессии/);
