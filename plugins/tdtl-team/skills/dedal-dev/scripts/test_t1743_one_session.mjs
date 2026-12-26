@@ -36,9 +36,10 @@ test("тесты и замок — отдельным коммитом до ко
   assert.match(p, /до первой строки кода/);
   assert.match(p, /закрывает тесты и от того, кто их писал/);
   const c = part(dd("refs/one-session.md"), "Проверяешь ты, до ревьюера");
-  assert.match(c, /git show --stat/);
-  assert.match(c, /`git reflog <ветка>`/);
-  assert.match(c, /Красный прогон[^\n]*`git worktree` на `<хеш>`/);
+  assert.match(p, /Сразу за ним — `git push` ветки, один раз, без PR/);
+  assert.match(c, /голова ветки на GitHub[^\n]*до твоего первого пуша[^\n]*git show --stat[^\n]*merge-base --is-ancestor/);
+  assert.match(c, /Красный прогон[^\n]*`git worktree` на этом коммите/);
+  assert.match(c, /Не сошлось хоть одно[^\n]*новая ветка[^\n]*`spec-tests`, потом `dev-executor`/);
   assert.match(c, /`spec-tests` с пометкой «после одной сессии/);
   assert.match(c, /Ревьюеру в промпт[^\n]*доступ, вход, деньги/);
   const st = line(read("agents", "spec-tests.md"), "**После одной сессии**");
@@ -47,6 +48,7 @@ test("тесты и замок — отдельным коммитом до ко
   const e = part(read("agents", "dev-executor.md"), "Тесты и код одной сессией");
   assert.match(e, /до первой строки кода/);
   assert.match(e, /`amend`, `fixup`, `rebase`, `reset`/);
+  assert.match(e, /один `git push -u origin <ветка>`, без PR/);
   assert.match(e, /СТОП: тесты нужны отдельной сессией/);
 });
 
