@@ -10,4 +10,4 @@
 - **Кнопка** — сама программа называет только секреты (Ф5); Ф1 или Ф7 может попросить Астерион, и допуск её ждёт. `request_approval`: `object_id` — «tradelab-orda PR N»: «PR N» без имени Studio читает как PR трекера; `object_version` — полный SHA головы.
 - **Допуск** пересчитать — `gh api -X POST repos/TDTL-projects/tradelab-orda/actions/workflows/merge-gate.yml/dispatches -f ref=main -f 'inputs[pr]=<N>'`; после кнопки и вердикта Studio делает это сама.
 - **Сценарий не сливает** — после вердикта и допуска «Слить не дали» (`merge.md`): PR волны в `main` с замками задач, правками проверок или `db/` (то есть почти любой); PR с `.github/workflows/`; секреты.
-- Выкатки, о которой сообщают Studio, нет: «На приёмке» — при слиянии в `main`.
+- Выкатки, о которой сообщают Studio, нет: «На приёмке» — при слиянии, в `main` или в `wave/<N>`.
