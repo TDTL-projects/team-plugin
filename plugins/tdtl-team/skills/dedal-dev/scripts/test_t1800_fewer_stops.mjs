@@ -39,6 +39,7 @@ test("с третьего круга зёрна и техпроект держа
   assert.match(read("skills/dedal-dev/refs/wave-rounds.md"), /С третьего круга держат только доступ/);
   assert.match(read("skills/dedal-dev/seed.md"), /третий без «готово» — остановка/);
   assert.match(read("agents/spec-tests.md"), /главнее спорной строки зерна или техпроекта: это не `СТОП`/);
+  assert.match(a, /обход сторожа или неназванная правка проверок/);
 });
 
 test("новый matrix-setup: на PR волны Астерион читает его целиком", () => {
