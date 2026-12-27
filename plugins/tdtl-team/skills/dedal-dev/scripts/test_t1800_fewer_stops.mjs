@@ -1,0 +1,31 @@
+// T-1800: подготовка данных в своём тесте — без остановки; с третьего круга держит только важное; новый matrix-setup читают на PR волны.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const plugin = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const read = (f) => readFileSync(join(plugin, f), "utf8");
+const line = (s, start) => s.split("\n").find((l) => l.startsWith(start)) ?? "";
+
+test("подготовка данных: правится без остановки, но проверки, люди и доступ те же", () => {
+  assert.match(line(read("skills/dedal-dev/refs/short-checks.md"), "- **Подготовка данных в своём тесте**"), /без остановки, когда проверки те же[^\n]*`refs\/test-setup\.md`/);
+  const s = read("skills/dedal-dev/refs/test-setup.md");
+  assert.match(s, /которого ещё нет в базе PR/);
+  assert.match(s, /под новым замком/);
+  assert.match(s, /ни одно утверждение, ожидаемое значение, число проверок и условие пропуска не меняются/);
+  assert.match(s, /люди, их роли и доступ, чужие объекты[^\n]*остаются/);
+  assert.match(line(read("agents/reviewer.md"), "1. **Замок тестов**"), /Изменён — блокирует\. Исключение — подготовка данных[^\n]*изменилось хоть одно — блокирует/);
+});
+
+test("с третьего круга зёрна и техпроект держат только доступ, деньги, данные, форма и вопрос человеку", () => {
+  const a = line(read("skills/asterion/1-tech-and-seeds.md"), "**С третьего круга**");
+  assert.match(a, /держит только: доступ, вход, права; деньги; потеря или порча данных/);
+  assert.match(a, /Остальное, что увидел, — «к сведению» с готовым текстом/);
+  assert.match(read("skills/dedal-dev/refs/wave-rounds.md"), /С третьего круга держат только доступ/);
+});
+
+test("новый matrix-setup: на PR волны Астерион читает его целиком", () => {
+  assert.match(line(read("skills/asterion/2-checks-in-pr.md"), "**В волне**"), /Исключение — новый `db\/<объект>\/matrix-setup\*\.sql`[^\n]*читаешь его целиком/);
+});
