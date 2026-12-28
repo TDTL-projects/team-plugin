@@ -36,7 +36,7 @@ test("комментариев учёт не пишет: под ключом ч�
 test("в ждущую задачу не пишет ни журнал, ни комментарий: «Ждёт меня» смотрит последнюю запись (waiting.ts)", () => {
   const rule = read("how-we-work/record-kinds.md").split("\n").find((l) => l.startsWith("- **Ждущая задача"));
   assert.ok(rule, "нет правила в record-kinds.md");
-  for (const w of ["«остановка», «вопрос» или с заполненным «жду»", "Туда не пишешь ни журнал, ни комментарий", "`get_task`"]) assert.ok(rule.includes(w), w);
+  for (const w of ["«остановка», «вопрос» или с заполненным «жду», где назван участник команды", "Запись человека о своей работе (`log-work`), его ответ и записи агентов под своим ключом идут как прежде", "Туда не пишешь ни журнал, ни комментарий", "`get_task`"]) assert.ok(rule.includes(w), w);
   assert.match(section("Как писать"), /\*\*В ждущую задачу учёт не пишет\*\*[^\n]*«Ждущая задача»/);
   assert.doesNotMatch(s, /ожидания не трогает/);
   for (const f of ["log-work/SKILL.md", "new-task/SKILL.md"]) assert.match(read(f), /`record-kinds\.md`, «Ждущая задача»/, f);
