@@ -65,6 +65,10 @@ test("паспорт ускорения: инструменты названы, 
   const sec = section("Ускорение");
   for (const w of ["`list_speedups`", "`set_speedup`", "`add_speedup_measure`", "это ещё не замер «после»", "после слова руководителя"]) assert.ok(sec.includes(w), w);
   assert.doesNotMatch(s, /в коннекторе ещё нет/);
+  assert.match(sec, /вместе с ним заводишь задачу «Замерить: [^\n]*`create_task`[^\n]*срок — дата замера/);
+  assert.match(sec, /задача на замер та же/);
+  const check = section("Сверка");
+  for (const w of ["`list_speedups`", "«нет цифры до»", "«замер просрочен»", "«ждёт вывода»"]) assert.ok(check.includes(w), w);
 });
 
 test("правило в решении — строкой, которую сверяет база (tl-pm-demo, rules_guard)", () => {
