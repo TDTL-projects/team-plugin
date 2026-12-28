@@ -60,3 +60,19 @@ test("решение руководителя в журнале — «запис
   assert.doesNotMatch(read("log-work/SKILL.md"), /выбор из вариантов — «решение»/);
   assert.doesNotMatch(read("new-task/SKILL.md"), /по пути, — вид «решение»/);
 });
+
+test("паспорт ускорения: инструменты названы, «мало данных» не пишется замером «после», вывод — после слова руководителя", () => {
+  const sec = section("Ускорение");
+  for (const w of ["`list_speedups`", "`set_speedup`", "`add_speedup_measure`", "это ещё не замер «после»", "после слова руководителя"]) assert.ok(sec.includes(w), w);
+  assert.doesNotMatch(s, /в коннекторе ещё нет/);
+  assert.match(sec, /вместе с ним заводишь задачу «Замерить: [^\n]*`create_task`[^\n]*срок — дата замера/);
+  assert.match(sec, /задача на замер та же/);
+  const check = section("Сверка");
+  for (const w of ["`list_speedups`", "«нет цифры до»", "«замер просрочен»", "«ждёт вывода»"]) assert.ok(check.includes(w), w);
+});
+
+test("правило в решении — строкой, которую сверяет база (tl-pm-demo, rules_guard)", () => {
+  const sec = section("Правило");
+  for (const w of ["`СП-83: «полный текст»`", "`СП-5, СП-6: отменить`", "`СП-6: заменить на СП-7`", "`СП-5: среды ФАБ, ОРД`"]) assert.ok(sec.includes(w), w);
+  assert.match(sec, /Учёт этого не делает/);
+});
