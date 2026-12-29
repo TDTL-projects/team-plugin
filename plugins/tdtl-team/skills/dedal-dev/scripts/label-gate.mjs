@@ -5,6 +5,9 @@
 // и все проверки GitHub Actions на нём закончились зелёными, включая лёгкий CI.
 // Голова — merge-коммит GitHub после update-branch («ветка отстала») поверх проверенного коммита — тоже можно: такой коммит
 // приносит только main (--head-commit: ответ gh api commits/<голова>; --merge-tree: дерево автоматического слияния — T-0871).
+// checks.json — ответ check-runs головы (check_runs, total_count) вместе со списком запусков ci.yml на ней (workflow_runs).
+// Пустой запуск нового CI (успешен, а проверки в нём пропущены) отсеиваем: иначе его пропущенные задачи заслоняют настоящий
+// зелёный и метку не поставить (T-2047). Условие — как isEmpty в tradelab-app scripts/merge-gate.mjs (T-2035).
 //   node label-gate.mjs --sha <проверенный> --local <HEAD worktree | none> --pr pr.json --checks checks.json [--head-commit head.json --merge-tree <дерево>]
 // Вызов целиком — SKILL.md, «Слияние — меткой». --local none — у PR нет своего worktree (подтянуть main, PR волны в main).
 // Код 0 — «можно ставить метку»; 1 — «нельзя: …» (жди или чини); 2 — неверный вызов. Без сети, без внешних команд, файлы только читает.
@@ -15,6 +18,26 @@ import { fileURLToPath } from "node:url";
 export const LIGHT_CI = "Линт, типы, юнит-тесты, сторож данных";
 const SELF = "Автослияние";
 const OK = new Set(["success", "skipped", "neutral"]);
+// Имена задач ci.yml tradelab-app: WAKE — как в scripts/automerge.mjs, CHANGES и BASE_CI — как в scripts/merge-gate.mjs
+const CHANGES = "Что изменилось", BASE_CI = "База: pgTAP и типы", WAKE = "Разбудить автослияние";
+
+// Наборы проверок (check_suite.id) пустых запусков. Итог запуска обязан быть success: не прочитан — не пустой.
+// Нет в наборе лёгкой или «Базы» — список неполный, тоже не пустой. Проверка без набора ни в какой не входит.
+function emptySuites(checkRuns, workflowRuns) {
+  const suites = new Map();
+  for (const r of checkRuns) {
+    const id = r.check_suite?.id;
+    if (id != null) suites.set(id, [...(suites.get(id) ?? []), r]);
+  }
+  const empty = new Set();
+  for (const [id, jobs] of suites) {
+    const ended = (name) => jobs.find((j) => j.name === name)?.conclusion;
+    if (workflowRuns?.find((w) => w.check_suite_id === id)?.conclusion === "success"
+      && ended(CHANGES) === "success" && ended(LIGHT_CI) === "skipped" && ended(BASE_CI) === "skipped"
+      && jobs.every((j) => [CHANGES, WAKE].includes(j.name) || j.conclusion === "skipped")) empty.add(id);
+  }
+  return empty;
+}
 
 const sameSha = (a, b) => {
   const x = String(a || "").toLowerCase(), y = String(b || "").toLowerCase();
@@ -53,10 +76,12 @@ export function gate({ pr, checks, sha, local, headCommit, mergeTree }) {
   if (!Array.isArray(runs)) return no("нет ответа о проверках — перечитай check-runs");
   if (typeof checks?.total_count === "number" && checks.total_count > runs.length) return no(`проверок ${checks.total_count}, прочитано ${runs.length} — прочитай все страницы`);
   // последняя проверка по каждому имени (перезапуск заменяет прежнюю), только GitHub Actions, без самого автослияния
+  const actions = runs.filter((r) => r.app?.slug === "github-actions" && r.name !== SELF);
+  if (actions.some((r) => r.head_sha && !sameSha(r.head_sha, head))) return no("проверки не для головы PR — запроси check-runs по её sha");
+  const empty = emptySuites(actions, checks?.workflow_runs);
   const by = new Map();
-  for (const r of runs) {
-    if (r.app?.slug !== "github-actions" || r.name === SELF) continue;
-    if (r.head_sha && !sameSha(r.head_sha, head)) return no("проверки не для головы PR — запроси check-runs по её sha");
+  for (const r of actions) {
+    if (empty.has(r.check_suite?.id)) continue;
     const prev = by.get(r.name);
     if (!prev || r.id > prev.id) by.set(r.name, r);
   }
