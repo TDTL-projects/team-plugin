@@ -39,13 +39,15 @@
    Только потом сними черновик — CI запускается сам:
    `gh api -X POST repos/TDTL-projects/<репо>/pulls/<N>/ccr/ready_for_review`
 4. Дождись, что появился новый запуск по событию PR, потом его конца; жди опросом GitHub в этом же запуске. В Studio ожидание «PR N: CI» не ставь: оно может закрыться пустым запуском. Поиск запуска, один вызов Bash:
-   `for i in 1 2 3 4 5; do sleep 20; R=$(gh api "repos/TDTL-projects/<репо>/actions/workflows/ci.yml/runs?event=pull_request&head_sha=<голова>" --jq "[.workflow_runs[] | select(.id > <P>)] | last | .id // empty"); [ -n "$R" ] && break; done; echo "$R"`
+   `for i in 1 2 3 4 5; do sleep 20; R=$(gh api "repos/TDTL-projects/<репо>/actions/workflows/ci.yml/runs?event=pull_request&head_sha=<голова>" --jq "[.workflow_runs[] | select(.id > <P>)] | max_by(.id) | .id // empty"); [ -n "$R" ] && break; done; echo "$R"`
    Не появился — перепроверь признак; есть признак — остановка «среда».
    Конец запуска `<R>` (`run_in_background`):
    `timeout 3600 bash -c 'until [ "$(gh api repos/TDTL-projects/<репо>/actions/runs/<R> --jq .status)" = completed ]; do sleep 60; done'`
    Итог CI бери из GitHub по задачам запуска, начавшегося после снятия черновика: он зелёный.
    `gh api repos/TDTL-projects/<репо>/actions/runs/<R>/jobs --jq '.jobs[] | "\(.name): \(.conclusion)"'`
+   Зелёный — `conclusion` запуска `success`, и обязана быть `success` проверка: Nexus — «Линт, типы, юнит-тесты, сторож данных», Studio — `deno` (`sql` и `playwright` пропущены по праву, когда их файлы не менялись).
    Запуск, где все проверки пропущены, — не итог; подпись «CI зелёный» в Studio — тоже не итог.
+   Пустой (запуск `success`, а названная проверка пропущена) или отменённый запуск — искать новее: тот же поиск с `<R>` вместо `<P>`; новее нет — остановка «среда», кроме случая ниже.
    Сняли черновик снова без нового коммита, проверки не пошли, потому что на этой голове уже есть зелёный запуск по событию PR со своей базой, — итог по нему; в Nexus `label-gate` метку не пустит — остановка, а не ожидание.
 5. Просьба о вердикте, если нужна, тестировщик и метка — после зелёного CI.
 - **CI красный**: сними метку, если стоит, верни PR в черновик и отзови запрос кнопки (п.5 выше), исправь — новый коммит, значит снова ревьюер (или «без второго круга»), дальше тот же порядок.
