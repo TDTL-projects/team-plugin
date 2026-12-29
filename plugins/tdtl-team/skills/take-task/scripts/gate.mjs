@@ -45,6 +45,18 @@ function seedFormCmd(argv) {
 }
 
 // ---------- pr ----------
+// T-1890: строка спеки «урок <среда>/<номер>@<версия>: применён — …» без теста и без причины — предупреждение, не стоп.
+const APPLIED = /^\s*(?:(?:[-*+]|\d+[.)])[ \t]+)?урок[ \t]+([^\s:]+\/(?:\d+|T-\d{4,}\p{L}?(?:\.\d+)?)(?:@\d+)?)[ \t]*:[ \t]*примен[её]н(?!\p{L})(.*)$/u;
+const HAS_TEST = /;[ \t]*тест[ \t]+[`'"]?[^\s`'"«»]*[/.]/u;
+const HAS_REASON = /;[ \t]*теста нет:[ \t]*\S/u;
+
+/** Номера уроков «применён», у которых нет ни теста, ни причины. */
+export function bareLessons(spec) {
+  return spec.split("\n").flatMap((l) => {
+    const m = l.replace(/\r$/, "").match(APPLIED);
+    return m && !HAS_TEST.test(m[2]) && !HAS_REASON.test(m[2]) ? [m[1]] : [];
+  });
+}
 const NOT_COUNTED = (task, p) => p.startsWith(`specs/${task}/`) || p === "plugins/tdtl-team/.claude-plugin/plugin.json";
 
 /** Раздел «## <имя>» текста; нет раздела — undefined. */
@@ -141,6 +153,7 @@ function prCmd(argv) {
   const toks = tokens(text);
   const outside = changed.filter((p) => !NOT_COUNTED(task, p) && !named(p, text, toks));
   out.push(outside.length ? `вне спеки: ${outside.join(", ")}` : "вне спеки: нет");
+  for (const ref of bareLessons(spec ?? "")) out.push(`предупреждение: урок ${ref} применён — нет ни теста, ни причины`);
   // находка Голема (T-1491) — правило тест-повтора есть только в dedal-dev для tradelab-app
   const finding = arg(argv, "--repo") === "tradelab-app"
     ? golemFinding([seed, tryRead(join(dir, "data.md")) ?? "", spec ?? ""].join("\n")) : undefined;
