@@ -425,9 +425,9 @@ const ROWS_CHECK = /^(?:results_eq|set_eq|bag_eq|is_empty)$/; // сами исп
 const EITHER_ORDER = /^(?:is|eq|same|equals?|assert_equals?|results_eq|set_eq|bag_eq)$/;
 const CHECK = /^(?:is|eq|same|equals?|assert_equals?|results_eq|set_eq|bag_eq|ok|is_empty|cmp_ok)$/;
 // Не сверка с готовым числом: чужая строка её не ломает или это обычная функция базы.
-const NOT_CHECK = /^(?:isnt|isnt_empty|results_ne|set_ne|bag_ne|throws_\w+|lives_ok|performs_\w+|matches|imatches|doesnt_\w+|alike|ialike|unalike|set_config|set_has|bag_has|set_hasnt|bag_hasnt|denied|refused|forbidden|fails|coalesce|nullif|greatest|least|concat|concat_ws|format|round|lpad|rpad|left|right|setval|to_char|jsonb?_build_\w+|string_agg|array_agg|jsonb?_agg)$/;
+const NOT_CHECK = /^(?:isnt|isnt_empty|results_ne|set_ne|bag_ne|throws_\w+|lives_ok|performs_\w+|matches|imatches|doesnt_\w+|alike|ialike|unalike|set_has|bag_has|set_hasnt|bag_hasnt|denied|refused|forbidden|fails|coalesce|nullif|greatest|least|concat|concat_ws|format|round|lpad|rpad|left|right|setval|to_char|jsonb?_build_\w+|string_agg|array_agg|jsonb?_agg)$/;
 const NOT_BROKEN = /^(?:isnt|isnt_empty|results_ne|set_ne|bag_ne|throws_\w+|lives_ok|performs_\w+|matches|imatches|doesnt_\w+|alike|ialike|unalike|set_has|bag_has|set_hasnt|bag_hasnt|denied|refused|forbidden|fails)$/;
-const KEEPS = /^(?:put|set|save|keep|store|remember|note)(?:_\w+)?$/; // помощник запоминает «до»: put('было', (select count(*) …))
+const KEEPS = /^(?:put|set|save|keep|store|remember|note)(?:_\w+)?$/; // имя помощника, который запоминает «до»: одного имени мало, см. onlyKeeps
 const ALL_SEEING = /^(?:postgres|none|service_role|supabase_\w+)$/i;
 const last = (name) => name.split(".").at(-1);
 const looksSql = (text) => /\bselect\b/i.test(text);
@@ -576,11 +576,24 @@ function comparisons(toks, env, from, to, report, failing = false) {
 }
 /** В отрезке есть своё сравнение: (select count(*) …) = 3. */
 const compared = (toks, from, to) => findAt(toks, ...bare(toks, from, to), (k) => isOp(k, ...COMPARE) || isId(k, ...OTHER_TEST, "and", "or", "not")) >= 0;
+/** Помощник только запоминает «до»: рядом со счётом — разве что имя для него, put('было', счёт). Ожидание рядом или имя сверки (set_eq, note_same) — уже не «до». */
+function onlyKeeps(toks, env, name, args) {
+  if (!KEEPS.test(name) || CHECK.test(name.split("_").at(-1))) return false;
+  const count = args.findIndex((arg) => hitsIn(toks, env, ...arg).length);
+  return args.every(([a, b], i) => {
+    if (i === count) { // сравнение в отборе (where kind = …) — не ожидание, а (select count(*) = 3 from …) — ожидание
+      const [from, to] = bare(toks, a, b), src = findAt(toks, from, to, (k) => isId(k, "from"));
+      return !compared(toks, from, src < 0 ? to : src);
+    }
+    if (name === "set_config") return true; // функция базы: рядом имя и true/false
+    return b - a === 1 && (i < count ? toks[a].t === "str" && /^[^,{[]*\p{L}[^,{[]*$/u.test(toks[a].v) : i > 1 && isId(toks[a], "true", "false")); // put(имя, счёт, false) — как set_config
+  });
+}
 /** Вызов проверки: is(получили, ждали, что), ok(a = b, что), свой помощник. */
 function callCheck(toks, env, at, report, columnsSaved) {
   const name = last(toks[at].v), args = split(toks, at + 2, toks[at + 1].pair, comma);
   toks[at].asked = true;
-  if (KEEPS.test(name)) { settle(toks, env, [at + 2, toks[at + 1].pair]); return; }
+  if (onlyKeeps(toks, env, name, args)) { settle(toks, env, [at + 2, toks[at + 1].pair]); return; }
   if (NOT_CHECK.test(name)) { if (NOT_BROKEN.test(name)) settle(toks, env, [at + 2, toks[at + 1].pair], { rows: ROWS_CHECK.test(name) }); return; }
   if (name === "ok") { comparisons(toks, env, ...args[0], report); return; }
   const rows = ROWS_CHECK.test(name);
