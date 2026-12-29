@@ -60,10 +60,19 @@ function bare(toks, from, to) {
 
 // ───────────────────────── Что считать своим: имена столбцов и полей ─────────────────────────
 // Вид, статус, схема и подобное — признак, под который попадут и чужие строки.
-const TRAIT = /(?:^|_)(?:kind|type|status|state|role|level|reason|outcome|result|category|schema|source|topic|direction|currency|lang|locale|env|active|enabled|deleted|archived)$/;
+const TRAIT = /(?:^|_)(?:kind|type|status|state|role|level|reason|outcome|result|category|schema|source|topic|direction|currency|lang|locale|env|active|enabled|deleted|archived|(?:error|http|country|hs)_code)$/;
 // В системных каталогах чужое ещё и имя таблицы-владельца: «все триггеры таблицы» — тоже полный перечень.
-const CATALOG_TRAIT = /^(?:nspname|schemaname|\w*namespace|relkind|prokind|typtype|contype|tgtype|polcmd|cmd|tablename|table_name|event_object_table|tgrelid|conrelid|attrelid|indrelid|polrelid|classid|grantee)$/;
-const KEY = /(?:^|_)(?:id|oid|uuid|no|num|number|key|code)$/;
+const CATALOG_TRAIT = /^(?:nspname|schemaname|\w*namespace|relkind|prokind|typtype|contype|tgtype|polcmd|cmd|tablename|table_name|event_object_table|tgrelid|conrelid|attrelid|indrelid|polrelid|classid|grantee|datname|usename|application_name)$/;
+// Номер, ключ или имя строки. Ссылка на справочник (bucket_id = 'files') — не своё: у номера в готовом значении видна цифра.
+const NUMBER = /(?:^|_)(?:id|oid|uuid|pid|no|num|number|pr|bin|ref|u?key)$/;
+const NAME = /^(?:id|oid|key|code|name|title|slug|path|fingerprint|token|\w*(?:email|hash|sha|login|phone))$/;
+/** Равенство столбца значению — отбор по своему? Незнакомый столбец — сомнение, а сомнение печатаем.
+ *  value: word — готовая строка; byId — значение само взято по номеру (:'id', p.id, выборка по своему). */
+const ownColumn = (col, { word, byId }) => !TRAIT.test(col) && (byId || NAME.test(col) || (NUMBER.test(col) && (word === undefined || /[\d\u0002]/.test(word) || /(?:no|num|number)$/.test(col))));
+// Строка, которая сама похожа на номер объекта: T-98041, почта, uuid.
+const ROW = /^(?:\p{L}{1,3}-\d{3,}|[^\s@]+@[^\s@]+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/iu;
+/** Имя значения говорит, что это номер или ключ: :'id', p.id, STAND_CODE, nid(…). */
+const namesRow = (name) => { const n = snake(name.replace(/^:|['"]/g, "").split(".").at(-1)); return NUMBER.test(n) || NAME.test(n) || /id$/.test(n); };
 const snake = (name) => name.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
 
 // Ответ «пусто»: ноль, прочерк, отказ.
@@ -90,7 +99,7 @@ const SQL = {
   meta: /\\[^\n]*/y, // команда psql: \gset, \set
   dollar: /\$(?:[\p{L}_][\p{L}\p{N}_]*)?\$/uy,
   cast: /::\s*(?:double precision|character varying|time(?:stamp)? with(?:out)? time zone|"?[\w.]+"?)(?:\s*\(\d[\d, ]*\))?(?:\s*\[\d*\])*/iy,
-  param: /:(?:'[^'\n]*'|"[^"\n]*"|[a-z_]\w*)|\$\d+/iy,
+  param: /:(?:'[^'\n]*'|"[^"\n]*"|[a-z_]\w*)|\$\d+|%(?:\d+\$)?[LIs](?!\w)/iy, // и место в format('… %L')
   name: new RegExp(`${WORD}(?:\\.(?:${WORD}|\\*))*`, "uy"),
   num: /\d[\d.]*/y,
   op: /:=|(?:(?!--|\/\*)[-+*/<>=~!@#%^&|?])+/y,
@@ -122,7 +131,8 @@ function lexSql(s, base = 0) {
   /** Строка: inner — текст без кавычек той же длины, что в файле; at — где он начинается. */
   const text = (open, end, close) => {
     if (end < 0) { broken = true; end = s.length; close = 0; }
-    push("str", s.slice(i + open, end - close).replaceAll("''", " '"), end - i, { at: base + i + open });
+    const inner = s.slice(i + open, end - close);
+    push("str", s[i] === "$" ? inner : inner.replaceAll("''", " '"), end - i, { at: base + i + open }); // в $$…$$ кавычки не удваивают
   };
   while (i < s.length) {
     if (eat(SQL.space) || eat(SQL.line)) i += m.length;
@@ -159,12 +169,13 @@ const TEST_SCHEMA = /^(?:pg_temp|tl_matrix)\./;
 const CREATED = /\bcreate\s+(?:(?:local|global|temp|temporary|unlogged)\s+)*(?:table|view)\s+(?:if\s+not\s+exists\s+)?"?([\w.]+)/gi;
 const createdIn = (src) => new Set([...src.matchAll(CREATED)].map((m) => m[1].toLowerCase()));
 
-/** Окружение куска SQL: таблицы теста, от чьего имени идёт запрос, переменные; given и ctes — свои у каждого запроса. */
-const sqlEnv = (created, person = false) => ({ created, person, vars: new Map(), given: new Set(), ctes: new Map() });
+/** Окружение куска SQL: таблицы теста, от чьего имени идёт запрос, переменные, outer — запрос [from, to), в списке которого стоит сама проверка; given и ctes — свои у каждого запроса. */
+const sqlEnv = (created, person = false) => ({ created, person, vars: new Map(), given: new Set(), ctes: new Map(), columns: new Map(), outer: null });
 /** Имена одного запроса [from, to): перечни прямо в нём и общие подзапросы (with). */
 function enter(toks, env, from, to) {
   env.given = new Set();
   env.ctes = new Map();
+  env.columns = new Map();
   for (let i = from; i < to; i++) {
     const k = toks[i];
     if (!isOpen(k)) continue;
@@ -174,14 +185,16 @@ function enter(toks, env, from, to) {
       if (plain) for (let j = i + 1; j < k.pair; j = next(toks, j)) if (isId(toks[j], "as") && toks[j + 1]?.t === "id") env.given.add(toks[j + 1].v);
       for (const name of aliasAt(toks, k.pair + 1, toks.length).names) env.given.add(name);
     }
-    // with имя [(столбцы)] as [not materialized] (запрос)
+    // счёт подзапроса под своим именем: select is(x.n, 3) from (select count(*) as n from kinds) x
+    if (!plain && isId(first, "select")) for (let j = i + 1; j < k.pair; j = next(toks, j)) if (isId(toks[j], "as") && toks[j + 1]?.t === "id") env.columns.set(toks[j + 1].v, [i + 1, k.pair]);
+    // with имя [(столбцы)] as [not materialized] (запрос); insert … returning — строки, которые тест завёл сам
     let j = i - 1;
     while (isId(toks[j], "materialized", "not")) j--;
-    if (!isId(toks[j], "as") || !isId(first, "select", "with", "values")) continue;
+    if (!isId(toks[j], "as") || !isId(first, "select", "with", "values", "insert")) continue;
     j--;
     if (toks[j]?.t === "close") j = (toks[j].pair ?? 0) - 1;
     const name = toks[j];
-    if (name?.t === "id" && (isId(toks[j - 1], "with", "recursive") || comma(toks[j - 1]))) env.ctes.set(name.v, [i + 1, k.pair]);
+    if (name?.t === "id" && (isId(toks[j - 1], "with", "recursive") || comma(toks[j - 1]))) { if (isId(first, "insert")) env.given.add(name.v); else env.ctes.set(name.v, [i + 1, k.pair]); }
   }
 }
 /** Псевдоним источника: [with ordinality] [as] имя [(столбцы)]. */
@@ -202,13 +215,13 @@ const mainSelect = (toks, from, to) => findAt(toks, from, to, (k) => isId(k, "se
 
 /** Запрос, который начат словом select в токене i. Берёт таблицу целиком — { tables, filtered, inFrom }, иначе null.
  *  list — нужен любой список строк, а не только счёт; strict — ссылка на внешний запрос своим отбором не считается. */
-function readQuery(toks, env, i, to, { list = false, strict = false, seen = [] } = {}) {
+function readQuery(toks, env, i, to, { list = false, strict = false, seen = [], counted = null } = {}) {
   const up = toks[i].up;
   const end = up >= 0 ? Math.min(to, toks[up].pair) : to;
   const inArray = up > 0 && isOpen(toks[up]) && isId(toks[up - 1], "array");
   const whole = { tables: [], filtered: false, inFrom: [], end };
   for (const [a, b] of split(toks, i, end, (k) => k.t === "id" && SET.has(k.v))) {
-    const part = readBranch(toks, env, a, b, { list: list || inArray, strict, seen });
+    const part = readBranch(toks, env, a, b, { list: !counted && (list || inArray), strict, seen, counted });
     if (part?.snapshot) return null; // except со снимком — чем отличается от прежнего
     if (!part) continue;
     whole.tables.push(...part.tables);
@@ -224,7 +237,7 @@ function readBranch(toks, env, a, b, opts) {
   let tail = findAt(toks, from + 1, b, (k) => k.t === "id" && TAIL.has(k.v));
   if (tail < 0) tail = b;
   const where = findAt(toks, from + 1, tail, (k) => isId(k, "where"));
-  const aggregates = opts.list ? [] : aggregatesIn(toks, a, from);
+  const aggregates = opts.list ? [] : opts.counted ? opts.counted.filter((i) => a < i && i < from) : aggregatesIn(toks, a, from);
   if (!opts.list && !aggregates.length) return null;
 
   const src = sources(toks, env, from + 1, where < 0 ? tail : where, opts);
@@ -270,6 +283,7 @@ function sources(toks, env, from, to, opts) {
       const cte = env.ctes.get(k.v);
       item.names.push(k.v, k.v.split(".").at(-1));
       if (cte && !opts.seen.includes(k.v) && opts.seen.length < 10) derived(toks, env, item, cte[0] - 1, { ...opts, seen: [...opts.seen, k.v] });
+      else if (env.given.has(k.v)) item.given = true;
       else if (env.created.has(k.v) || env.created.has(k.v.split(".").at(-1)) || TEST_SCHEMA.test(k.v)) item.snapshot = true;
       else if (!opts.seen.includes(k.v)) item.tables.push(k); // рекурсивный with сам себе не таблица
     }
@@ -299,7 +313,7 @@ function derived(toks, env, item, open, opts) {
     return;
   }
   const at = mainSelect(toks, a, b);
-  const q = at < 0 ? null : readQuery(toks, env, at, b, { ...opts, list: true });
+  const q = at < 0 ? null : readQuery(toks, env, at, b, { ...opts, list: true, counted: null });
   if (q) { item.tables.push(...q.tables); item.filtered = q.filtered; } else item.given = true;
 }
 /** По чему судить об отборе: псевдонимы запроса и столбцы, которые в этой таблице — имя строки. */
@@ -308,14 +322,14 @@ function context(toks, env, items, { strict, seen }) {
   const tables = items.flatMap((s) => s.tables.map((k) => k.v));
   const catalog = tables.some((t) => /^(?:pg_catalog\.)?pg_|^information_schema\./.test(t));
   const one = tables.length === 1 ? tables[0].split(".").at(-1) : "";
-  /** Столбец — ключ справочника: kind в approval_kinds, table_name в information_schema.tables. */
+  // имя таблицы своё для pg_class, но не для её столбцов, триггеров и политик
+  const ofOwner = (col) => CATALOG_TRAIT.test(col) || (col === "relname" && tables.some((t) => /pg_(?:attribute|trigger|policy|constraint|index|rewrite)/.test(t)));
+  /** Столбец — имя строки: kind в approval_kinds, proname в pg_proc, table_name в information_schema.tables. */
   const isKey = (col) => (catalog
-    ? /^(?:tables|views|pg_tables|pg_views)$/.test(one) ? /^(?:table_?name|viewname)$/.test(col) : one === "pg_namespace" && col === "nspname"
+    ? (/name$/.test(col) && !ofOwner(col)) || (/^(?:tables|views|pg_tables|pg_views)$/.test(one) ? /^(?:table_?name|viewname)$/.test(col) : one === "pg_namespace" && col === "nspname")
     : [`${col}s`, `${col}es`].some((many) => one === many || one.endsWith(`_${many}`)));
-  const isTrait = (col) => !isKey(col) && (TRAIT.test(col) || (catalog && (CATALOG_TRAIT.test(col)
-    // имя таблицы своё для pg_class, но не для её столбцов, триггеров и политик
-    || (col === "relname" && tables.some((t) => /pg_(?:attribute|trigger|policy|constraint|index|rewrite)/.test(t))))));
-  return { env, aliases, isTrait, strict, seen };
+  const isTrait = (col) => catalog && ofOwner(col);
+  return { env, aliases, isKey, isTrait, strict, seen };
 }
 
 /** Отбор [from, to) — по своему объекту: равенство или перечень по номеру, ключу, имени. */
@@ -336,12 +350,16 @@ function own(toks, from, to, ctx) {
   if (isId(toks[at], "is")) { // a is not distinct from b
     if (!(isId(toks[at + 1], "not") && isId(toks[at + 2], "distinct"))) return false;
     right = at + 4;
+  } else if (isOp(toks[at], ">")) { // id > отметка: строки, которые появились после неё, — это «до и после»
+    const mark = /^id$/.test(column(toks, from, at, ctx) ?? "") ? readyValue(toks, right, to, ctx) : null;
+    return mark !== null && mark.word === undefined && findAt(toks, right, to, (k) => k.t === "num") < 0;
   } else if (!isOp(toks[at], "=") && !isId(toks[at], "in")) {
     // data->>'order_id' = '…': стрелка — часть столбца
     if (!isOp(toks[at], "->", "->>")) return false;
     const eq = findAt(toks, at, to, (k) => isOp(k, "=") || isId(k, "in"));
     return eq > 0 && ownPair(toks, [from, eq], [eq + 1, to], ctx);
   }
+  if (right >= to) { const col = column(toks, from, at, ctx); return col !== null && !ctx.isTrait(col) && ownColumn(col, {}); } // 'where id = ' || …: значение за концом строки
   if (isId(toks[right], "any", "some") && isOpen(toks[right + 1])) right++;
   return ownPair(toks, [from, at], [right, to], ctx);
 }
@@ -351,8 +369,8 @@ function ownPair(toks, left, right, ctx) {
   return [[a, b], [b, a]].some(([cols, vals]) => {
     const names = split(toks, ...cols, comma).map(([x, y]) => column(toks, x, y, ctx));
     if (names.some((n) => n === null)) return false;
-    const value = valueKind(toks, ...vals, ctx);
-    return value !== "" && names.some((n) => !ctx.isTrait(n) && (value !== "num" || KEY.test(n)));
+    const value = readyValue(toks, ...vals, ctx);
+    return value !== null && names.some((n) => ctx.isKey(n) || (!ctx.isTrait(n) && ownColumn(n, names.length > 1 ? { byId: value.byId } : value)));
   });
 }
 /** Имя столбца, если отрезок — столбец строки (в том числе lower(x) и data->>'ключ'). */
@@ -371,25 +389,27 @@ function isGiven(name, ctx) {
   if (rest.length && ctx.aliases.has(head)) return ctx.aliases.get(head);
   return ctx.env.given.has(head) || ctx.env.vars.has(head) || (rest.length > 0 && !ctx.strict);
 }
-/** «» — не готовое значение; «num» — одни числа; «value» — номер, имя, ключ. */
-function valueKind(toks, from, to, ctx) {
-  let kind = "";
+/** Готовое значение, данное тестом: { word, byId } — см. ownColumn; иначе null. */
+function readyValue(toks, from, to, ctx) {
+  let value = null;
+  const given = (name) => { value = { ...value, byId: value?.byId || namesRow(name), word: undefined }; };
   for (let i = from; i < to; i++) {
     const k = toks[i];
     if (isId(k, "select")) {
-      const q = readQuery(toks, ctx.env, i, to, { list: true, strict: true, seen: ctx.seen });
-      if (q) return "";
-      kind = "value";
+      if (readQuery(toks, ctx.env, i, to, { list: true, strict: true, seen: ctx.seen })) return null;
+      given("id");
       i = toks[k.up]?.pair ?? to;
     } else if (k.t === "id") {
-      if (MOMENT.has(k.v)) return "";
-      if (isOpen(toks[i + 1]) || toks[i + 1]?.t === "str" || isId(k, "array", "row") || isOpen(toks[i + 1], "[")) continue;
-      if (!isGiven(k.v, ctx)) return "";
-      kind = "value";
-    } else if (k.t === "str" || k.t === "var") kind = "value";
-    else if (k.t === "num") kind ||= "num";
+      if (MOMENT.has(k.v)) return null;
+      if (isId(k, "array", "row") || toks[i + 1]?.t === "str") continue;
+      if (isOpen(toks[i + 1]) || isOpen(toks[i + 1], "[")) { given(k.v); continue; }
+      if (!isGiven(k.v, ctx)) return null;
+      given(k.v);
+    } else if (k.t === "var") given(k.v);
+    else if (k.t === "str") value = { byId: value?.byId || ROW.test(k.v), word: value && value.word === undefined ? undefined : `${value?.word ?? ""} ${k.v}` };
+    else if (k.t === "num") value ??= {};
   }
-  return kind;
+  return value;
 }
 /** В exists (…) отбор свой, только когда подзапрос сам отобран по своему, а не соединён со строкой снаружи. */
 function wholeInside(toks, from, to, ctx) {
@@ -409,6 +429,10 @@ const looksSql = (text) => /\bselect\b/i.test(text);
 /** Запросы целиком в отрезке: прямо, за именем (with, переменная) и в строке, которую исполнит помощник. */
 function hitsIn(toks, env, from, to, { rows = false } = {}) {
   const out = [], skip = [];
+  // счёт прямо в проверке, таблица снаружи: select is(count(*), 3) from …
+  const counted = env.outer ? aggregatesIn(toks, from, to) : [];
+  const outer = counted.length ? readQuery(toks, env, ...env.outer, { counted }) : null;
+  if (outer) out.push({ a: toks[env.outer[0]].a, b: toks[outer.end - 1].b, tables: outer.tables, filtered: outer.filtered, person: env.person, people: [] });
   for (let i = from; i < to; i++) {
     const k = toks[i];
     if (k.t === "str" && looksSql(k.v)) out.push(...hitsInString(toks, env, i, from, rows));
@@ -419,8 +443,8 @@ function hitsIn(toks, env, from, to, { rows = false } = {}) {
       skip.push(...q.inFrom);
       out.push({ a: k.a, b: toks[q.end - 1].b, tables: q.tables, filtered: q.filtered, person: env.person, people: [] });
     } else if (!isOpen(toks[i + 1])) {
-      const head = k.v.split(".")[0], cte = env.ctes.get(head);
-      if (cte && !(cte[0] <= i && i < cte[1])) out.push(...hitsIn(toks, { ...env, ctes: new Map() }, ...cte));
+      const head = k.v.split(".")[0], cte = env.ctes.get(head) ?? env.columns.get(last(k.v));
+      if (cte && !(cte[0] <= i && i < cte[1])) out.push(...hitsIn(toks, { ...env, ctes: new Map(), columns: new Map(), outer: null }, ...cte));
       out.push(...(env.vars.get(head)?.hits ?? []));
     }
   }
@@ -484,16 +508,16 @@ function check(toks, env, got, want, report, { rows = false, columnsSaved = fals
 /** Сравнения внутри условия: (select count(*) …) = 3 and …; failing — условие отказа (if … then raise). */
 function comparisons(toks, env, from, to, report, failing = false) {
   [from, to] = bare(toks, from, to);
-  for (const sep of ["or", "and"]) {
-    const parts = split(toks, from, to, (k) => isId(k, sep));
-    if (parts.length > 1) { for (const [a, b] of parts) comparisons(toks, env, a, b, report, failing); return; }
-  }
-  if (isId(toks[from], "not")) { comparisons(toks, env, from + 1, to, report, !failing); return; }
   if (isId(toks[from], "select")) { // (select count(*) = 3 from …): сравнение внутри списка, запрос — весь отрезок
     const eq = findAt(toks, from, to, (k) => isOp(k, "=", "<>", "!=") || isId(k, "from"));
     if (isOp(toks[eq], "=", "<>", "!=")) check(toks, env, [from, to], [eq + 1, findAt(toks, eq, to, (k) => comma(k) || isId(k, "from"))], report);
     return;
   }
+  for (const sep of ["or", "and"]) {
+    const parts = split(toks, from, to, (k) => isId(k, sep));
+    if (parts.length > 1) { for (const [a, b] of parts) comparisons(toks, env, a, b, report, failing); return; }
+  }
+  if (isId(toks[from], "not")) { comparisons(toks, env, from + 1, to, report, !failing); return; }
   const at = findAt(toks, from, to, (k, i) => isOp(k, "=", "<>", "!=") || (isId(k, "is") && isId(toks[i + 1], "distinct", "not") && !isId(toks[i + 2], "null")));
   if (at < 0) return;
   const right = isId(toks[at], "is") ? findAt(toks, at, to, (k) => isId(k, "from")) + 1 : at + 1;
@@ -547,7 +571,7 @@ function sqlChecks(toks, env, report) {
     enter(toks, env, from, to);
     if (isId(toks[from], "do")) {
       const body = toks.slice(from, to).find((k) => k.t === "str");
-      if (body) blockChecks(lexSql(body.v, body.at).toks, env, report);
+      if (body) blockChecks(body, env, report);
       continue;
     }
     if (isId(toks[from], "select", "with", "values")) selectChecks(toks, env, mainSelect(toks, from, to), to, report);
@@ -555,22 +579,28 @@ function sqlChecks(toks, env, report) {
   }
 }
 /** select is(…), ok(…) from …; select * from is(…); select (…) = 3. */
-function selectChecks(toks, env, from, to, report) {
-  if (from < 0) return;
+function selectChecks(toks, env, start, end, report) {
+  if (start >= 0) for (const [a, b] of split(toks, start, end, (k) => k.t === "id" && SET.has(k.v))) branchChecks(toks, env, isId(toks[a], "all", "distinct") ? a + 1 : a, b, report);
+}
+function branchChecks(toks, env, from, to, report) {
+  env.outer = [from, to];
   const src = findAt(toks, from, to, (k) => isId(k, "from"));
   const columnsSaved = src > 0 && sources(toks, env, src + 1, to, { seen: [] }).items.some((s) => s.snapshot || s.tables.length);
   for (let i = from; i < to; i = next(toks, i)) {
-    const starts = i === from || comma(toks[i]) || isId(toks[i], "from", "all", "union");
+    const starts = i === from || comma(toks[i]) || isId(toks[i], "from");
     if (!starts) continue;
     const at = i + 1;
     if (toks[at]?.t === "id" && isOpen(toks[at + 1])) callCheck(toks, env, at, report, columnsSaved);
     else if (isOpen(toks[at]) && (src < 0 || i < src)) comparisons(toks, env, at, nextComma(toks, at, src < 0 ? to : src), report);
   }
+  env.outer = null;
 }
 const nextComma = (toks, from, to) => { const i = findAt(toks, from, to, comma); return i < 0 ? to : i; };
 
 /** Тело do: assert, if … then, perform is(…), счёт в переменную со сверкой ниже. */
-function blockChecks(toks, outer, report) {
+function blockChecks(body, outer, report) {
+  const { toks, broken } = lexSql(body.v, body.at);
+  outer.broken ||= broken;
   const env = sqlEnv(outer.created, outer.person);
   let declaring = false;
   for (const [start, to] of split(toks, 0, toks.length, (k) => isOp(k, ";"))) {
@@ -588,7 +618,7 @@ function blockChecks(toks, outer, report) {
         const then = findAt(toks, i, to, (x) => isId(x, "then"));
         if (then > 0) { comparisons(toks, env, i + 1, then, report, true); i = then; }
       } else if (isId(k, "assert")) { comparisons(toks, env, i + 1, nextComma(toks, i + 1, to), report); break; }
-      else if (isId(k, "perform") && isOpen(toks[i + 2])) { callCheck(toks, env, i + 1, report); break; }
+      else if (isId(k, "perform") && isOpen(toks[i + 2])) { selectChecks(toks, env, i, to, report); break; }
       else if (isId(k, "select")) { into(toks, env, i, to); break; }
       else if (isOp(k, ":=") || (declaring && (isOp(k, "=") || isId(k, "default")))) {
         const name = declaring ? toks[findAt(toks, start, i, (x) => x.t === "id" && x.v !== "declare")] : toks[i - 1];
@@ -604,7 +634,9 @@ function blockChecks(toks, outer, report) {
 /** Значение переменной: что в нём посчитано; measured — взято из базы, а не написано готовым. */
 function assign(toks, env, name, from, to) {
   const measured = findAt(toks, from, to, (k) => k.t === "id") >= 0 || toks.slice(from, to).some((k) => isId(k, "select"));
+  env.outer = [from - 1, to]; // n := count(*) from …
   env.vars.set(name.split(".")[0], { hits: hitsIn(toks, env, from, to), measured: measured && !isId(toks[from], "array") });
+  env.outer = null;
 }
 /** select … into a, b from …. */
 function into(toks, env, from, to) {
@@ -631,6 +663,19 @@ const TS = {
 const BEFORE_REGEX = new Set(["return", "typeof", "case", "in", "of", "do", "else", "void", "delete", "await", "yield"]);
 const escapes = (text) => text.replace(/\\[\s\S]/g, (x) => (x[1] === "n" ? " \n" : x[1] === "'" || x[1] === '"' || x[1] === "`" ? ` ${x[1]}` : "  "));
 
+/** Токены без типа вызова: pages<Row>(…) — то же, что pages(…). */
+function untyped(toks) {
+  const out = [];
+  for (let i = 0; i < toks.length; i++) {
+    if (toks[i].v === "<" && toks[i - 1]?.t === "id") {
+      let j = i + 1, depth = 1;
+      while (depth && toks[j] && j < i + 40 && !isOp(toks[j], ";", "&&", "||")) { if (toks[j].v === "<") depth++; else if (toks[j].v === ">") depth--; j++; }
+      if (!depth && isOpen(toks[j])) i = j;
+    }
+    out.push(toks[i]);
+  }
+  return out;
+}
 /** Токены TypeScript. Шаблон `…${x}…` — скобка «`» с вложенными «${»: код в подстановках виден так же, как снаружи. */
 function lexTs(s) {
   const toks = [], open = [];
@@ -658,7 +703,7 @@ function lexTs(s) {
     else if (eat(TS.op)) push("op", m, m.length);
     else i++;
   }
-  return { toks: link(toks), broken: open.includes("`") };
+  return { toks: link(untyped(toks)), broken: open.includes("`") };
 }
 const regexMayStart = (k) => !k || k.t === "op" || k.t === "open" || (k.t === "close" && k.v === "}") || (k.t === "id" && BEFORE_REGEX.has(k.v));
 
@@ -812,7 +857,7 @@ function tsChecks(toks, names) {
     if (!isOp(toks[j], ".") || !isOpen(toks[j + 2])) return;
     const name = toks[j + 1].v, want = split(toks, j + 3, toks[j + 2].pair, comma)[0];
     const bool = want[1] - want[0] === 1 && isId(toks[want[0]], "true");
-    if (not || LOOSE.has(name)) add(i, got, null, "loose");
+    if (not || LOOSE.has(name) || (isId(toks[want[0]], "expect") && isId(toks[want[0] + 2], "arrayContaining", "objectContaining"))) add(i, got, null, "loose");
     else if (EQUAL.has(name) && bool) condition(i, got);
     else if (EQUAL.has(name)) add(i, got, want, "equal", name === "toHaveLength");
     else add(i, got, null, NOTHING.has(name) ? "nothing" : "other");
@@ -856,6 +901,8 @@ function tsEmpty(toks, check, people) {
 }
 
 // ───────────────────────── TypeScript: SQL в строках ─────────────────────────
+// Поле ответа, которое держит весь список.
+const WHOLE = new Set(["rows", "data", "length", "rowCount", "stdout"]);
 const isText = (k) => k?.t === "str" || isOpen(k, "`");
 /** Куски SQL: строка, шаблон или их сложение «"…" + id + "…"» — одним текстом той же длины, что в файле. */
 function sqlTexts(toks, src) {
@@ -892,6 +939,17 @@ function textOf(toks, src, i) {
   const stop = toks[end]?.a ?? src.length;
   return `${text}${escapes(src.slice(at, stop))} `;
 }
+// Счётчик или свёртка без group by — одна строка ответа, а не список.
+const ONE_ROW = /^(?:max|min|sum|avg|every|bool_\w+)$/;
+/** Выборка строк без счётчика: select code from kinds — список, если сверяют с перечнем или длиной. */
+function rowList(toks, env, from, to) {
+  const at = mainSelect(toks, from, to), end = at < 0 ? -1 : findAt(toks, at, to, (k) => isId(k, "from"));
+  if (end < 0 || (at > from && toks[at - 1].t === "id")) return []; // «revoke select … from» — не запрос
+  const folded = toks.slice(at, end).some((k, i) => k.t === "id" && (AGGREGATE.has(k.v) || ONE_ROW.test(k.v)) && isOpen(toks[at + i + 1]));
+  if ((folded && findAt(toks, end, to, (k) => isId(k, "group")) < 0) || findAt(toks, end, to, (k, i) => isId(k, "limit") && toks[i + 1]?.v === "1") >= 0) return [];
+  const q = readQuery(toks, env, at, to, { list: true });
+  return q ? [{ a: toks[at].a, b: toks[q.end - 1].b, tables: q.tables, filtered: q.filtered, person: env.person, people: [], rows: true }] : [];
+}
 /** Запросы из одного куска: в отличие от файла SQL, сверка может стоять в коде вокруг. */
 function looseHits(sql, created, report) {
   const { toks } = lexSql(sql.text, sql.at), env = sqlEnv(created), out = [];
@@ -900,10 +958,10 @@ function looseHits(sql, created, report) {
     enter(toks, env, from, to);
     if (isId(toks[from], "do")) {
       const body = toks.slice(from, to).find((k) => k.t === "str");
-      if (body) blockChecks(lexSql(body.v, body.at).toks, env, report);
+      if (body) blockChecks(body, env, report);
       continue;
     }
-    if (!isId(toks[from], "insert", "update", "delete", "create", "drop", "alter", "grant", "revoke", "set", "reset", "truncate", "copy")) out.push(...hitsIn(toks, env, from, to));
+    if (!isId(toks[from], "insert", "update", "delete", "create", "drop", "alter", "grant", "revoke", "set", "reset", "truncate", "copy")) out.push(...hitsIn(toks, env, from, to), ...rowList(toks, env, from, to));
     personAfter(toks, from, to, env);
   }
   return out;
@@ -949,6 +1007,7 @@ function tsLists(toks, names) {
     if (arrow >= 0) return isOpen(toks[arrow + 1], "{") ? ofBody(arrow + 1, toks[arrow + 1].pair) : look(arrow + 1, to);
     const as = findAt(toks, from, to, (k) => isId(k, "as", "satisfies"));
     if (as >= 0) to = as;
+    if (findAt(toks, from, to, (k, i) => isOp(k, ">=", "<=", "===", "!==", "==", "!=") || (isOp(k, ">", "<") && toks[i + 1]?.t === "num")) >= 0) return NONE; // да или нет, а не список
     const parts = split(toks, from, to, (k) => isOp(k, "||", "??", "&&", "+", "?", ":", "-"));
     if (parts.length > 1) return unite(parts.map(([a, b]) => look(a, b)));
     if (from >= to) return NONE;
@@ -999,9 +1058,10 @@ function tsLists(toks, names) {
       const name = toks[i + 1]?.v, open = i + 2, call = isOpen(toks[open]);
       if (ONE.has(name) && call) return NONE;
       if (name === "filter" && call && ownFilter(open + 1, toks[open].pair)) now = { ...now, own: true };
-      if (LIST.has(name)) { const wrap = ["keys", "values", "entries"].includes(name) && !now.source && call; now = wrap ? called(name, open, now) : { ...now, list: true }; }
+      if (LIST.has(name) && (call || name === "length" || name === "size")) { const wrap = ["keys", "values", "entries"].includes(name) && !now.source && call; now = wrap ? called(name, open, now) : { ...now, list: true }; }
       else if (call && !now.source) now = called(name, open, now);
       else if (call && now.source === "module") return NONE;
+      else if (!call) now = { ...now, list: false }; // поле, а не список
       i = call ? toks[open].pair + 1 : open;
     }
     return now;
@@ -1017,9 +1077,9 @@ function tsLists(toks, names) {
     const field = (x, y) => {
       const part = toks.slice(x, y);
       if (!part.length || !mine.has(part[0].v) || !part.every((k, n) => (n % 2 ? isOp(k, ".", "?.") : k.t === "id"))) return null;
-      return snake(part.at(-1).v);
+      return part.length === 1 ? "name" : snake(part.at(-1).v); // сам элемент списка — имя
     };
-    const fits = (name, value) => name !== null && !TRAIT.test(name) && (value?.t !== "num" || KEY.test(name));
+    const fits = (name, value) => name !== null && ownColumn(name, { word: value?.t === "str" ? value.v : undefined, byId: value?.t === "id" ? namesRow(value.v) : ROW.test(value?.v) });
     const test = (x, y) => {
       [x, y] = bare(toks, x, y);
       const ors = split(toks, x, y, (k) => isOp(k, "||"));
@@ -1041,7 +1101,7 @@ function tsLists(toks, names) {
 
 // ───────────────────────── TypeScript: файл ─────────────────────────
 function tsFile(src, report) {
-  const { toks, broken } = lexTs(src);
+  const { toks, broken: cut } = lexTs(src);
   const names = tsNames(toks), checks = tsChecks(toks, names), look = tsLists(toks, names), created = createdIn(src);
   const texts = sqlTexts(toks, src);
   const measures = (d) => d.inits.some(([a, b]) => texts.some((t) => a <= t.from && t.from < b));
@@ -1061,38 +1121,68 @@ function tsFile(src, report) {
     }
     return checks.some((c) => c.want && holders.some((d) => reach(c.want).has(d))) ? null : []; // null — это и есть сохранённое «до»
   };
-  const breaks = (hit, near) => {
+  /** Из ответа взята одна строка или поле: (await one("…")).id, rows("…")[0]. */
+  const oneRow = (at) => {
+    for (let up = toks[at].up; up >= 0 && isOpen(toks[up]); up = toks[up].up) {
+      if (toks[up - 1]?.t === "id" && /^one|one$|first|single|scalar/i.test(toks[up - 1].v)) return true;
+      const after = toks[up].pair + 1;
+      if (isOpen(toks[after], "[") || (isOp(toks[after], ".", "?.") && !isOpen(toks[after + 2]) && !WHOLE.has(toks[after + 1]?.v))) return true;
+    }
+    return false;
+  };
+  /** Сверка с перечнем или длиной, а не с одной строкой ответа. */
+  const ofList = (c) => {
+    if (c.sized || !c.want) return c.sized;
+    const got = toks.slice(...c.got), want = src.slice(toks[c.want[0]]?.a, toks[c.want[1] - 1]?.b);
+    if (got.some((k, i) => isOpen(k, "[") && got[i + 1]?.t === "num")) return false; // rows[0]
+    return /^\[|^(["'`])\1$|\\n|\n/.test(want) || isId(got.at(-1), "length", "rowCount");
+  };
+  /** Сверки, которые сломает чужая строка; null — таких нет, [] — сверка не найдена. */
+  const broken = (hit, near) => {
     const equal = near.filter((c) => c.kind === "equal" || c.kind === "nothing");
-    if (!equal.length) return !near.some((c) => c.kind === "loose"); // сверки не нашли — печатаем
-    const ready = equal.filter((c) => c.kind === "nothing" || !savedSql(c.want));
-    return ready.length > 0 && !(hit.person && ready.every((c) => tsEmpty(toks, c, hit.people)));
+    if (!equal.length) return near.some((c) => c.kind === "loose") || hit.rows ? null : [];
+    const ready = equal.filter((c) => (c.kind === "nothing" || !savedSql(c.want)) && (!hit.rows || ofList(c)));
+    return !ready.length || (hit.person && ready.every((c) => tsEmpty(toks, c, hit.people))) ? null : ready;
+  };
+  /** Строки сверки: она сама и имена, из которых взято ожидание. */
+  const spansOf = (c) => {
+    const end = (c.want?.[1] > c.want?.[0] ? c.want : c.got)[1];
+    const named = c.want ? [...reach(c.want)].filter((d) => d.kind === "value").flatMap((d) => d.inits) : [];
+    return [[c.call, end], ...named].filter(([a, b]) => b > a).map(([a, b]) => [toks[a].a, toks[b - 1].b]);
   };
   for (const text of texts) {
     if (checks.some((c) => c.want && c.want[0] <= text.from && text.from < c.want[1])) continue; // запрос — ожидание: сверяют с базой, а не с числом
-    const hits = looseHits(text, created, report);
+    const hits = looseHits(text, created, report).filter((h) => !h.rows || !oneRow(text.from));
     if (!hits.length) continue;
     const near = checksOf(text.from);
     if (!near) continue;
-    for (const h of hits) if (breaks(h, near)) report({ ...h, spans: [[h.a, h.b]] });
+    for (const h of hits) {
+      const bad = broken(h, near);
+      if (bad) report({ ...h, spans: [[h.a, h.b], ...bad.flatMap(spansOf)] });
+    }
   }
 
   // чистый TypeScript: список из файла или модуля
   const fromSource = (d) => d.kind === "module" || d.inits.some(([a, b]) => look(a, b).source);
   for (const c of checks) {
     if (c.kind !== "equal" && c.kind !== "nothing") continue;
-    const got = look(...c.got), whole = got.list || c.sized || (c.want && isOpen(toks[c.want[0]], "["));
-    if (!got.source || got.own || !whole) continue;
-    if (c.want && (look(...c.want).source || [...reach(c.want)].some(fromSource))) continue; // до и после, список против списка
+    // [KINDS.length, SECTIONS.length] сверяют с [29, 9]: списком может быть и часть ответа
+    const tuple = isOpen(toks[c.got[0]], "[") && toks[c.got[0]].pair === c.got[1] - 1 ? split(toks, c.got[0] + 1, c.got[1] - 1, comma).filter(([a]) => !isOp(toks[a], "...")) : [];
+    const named = c.want && isOpen(toks[c.want[0]], "[");
+    const whole = look(...c.got), got = [{ ...whole, list: whole.list || c.sized || named }, ...tuple.map((p) => look(...p))].find((x) => x.source && !x.own && x.list);
+    if (!got) continue;
+    // до и после, список против списка; перечень из готовых имён [REV, LEAD] — всё равно перечень
+    const ready = named && !toks.slice(...c.want).some((k) => isOp(k, "..."));
+    if (c.want && (look(...c.want).source || [...reach(c.want)].some((d) => (d.kind === "module" ? !ready : fromSource(d))))) continue;
     const root = toks.slice(...c.got).find((k, n) => k.t === "id" && names.resolve(k.v, c.got[0] + n) && !READ.has(k.v));
-    const last = toks[(c.want?.[1] > c.want?.[0] ? c.want : c.got)[1] - 1];
-    report({ a: toks[c.call].a, spans: [[toks[c.call].a, last.b]], lists: [root?.v ?? "список из файла"] });
+    report({ a: toks[c.call].a, spans: spansOf(c), lists: [root?.v ?? "список из файла"] });
   }
-  return broken;
+  return cut;
 }
 function sqlFile(src, report) {
-  const { toks, broken } = lexSql(src);
-  sqlChecks(toks, sqlEnv(createdIn(src)), report);
-  return broken;
+  const { toks, broken } = lexSql(src), env = sqlEnv(createdIn(src));
+  sqlChecks(toks, env, report);
+  return broken || env.broken;
 }
 
 // ───────────────────────── Команда ─────────────────────────
