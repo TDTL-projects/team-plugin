@@ -52,7 +52,8 @@ test("T-1888 AC-1: SKILL.md и четыре файла видов работы, 
     assert.ok(n <= 6000, `${f}: ${n} байт, предел 6000`);
     assert.ok(skill().includes(`\`${f}\``), `SKILL.md не ведет к ${f}`);
   }
-  assert.deepEqual(mdFiles().sort(), ["SKILL.md", ...DEPTS, "exam/answer.md", "exam/case.md"].sort());
+  assert.deepEqual(mdFiles().filter((f) => !f.startsWith("exam/")).sort(), ["SKILL.md", ...DEPTS].sort());
+  for (const f of ["exam/answer.md", "exam/case.md"]) assert.ok(read(f), `пустой ${f}`);
   has(skill(), "только тот файл", "подагентов не зовешь");
   has(read("strategy.md"), "стратегия роста");
   has(read("product.md"), "продуктовый рост");
@@ -138,6 +139,21 @@ test("T-1888 AC-4: итог запуска не шире списка, вопр�
   has(s, "не больше", "set_growth_note", "save_forecast", "growth_link", "growth_ask", "dev_run", "start", "end", "сессия", "model", "no_price_reason", "без номера задачи",
     "без изменений", "что держит рост", "срок", "совет", "не меньше двух", "ровно один", "Оставить как есть", "что изменится", "цена", "что теряем, если не получится",
     "открыт", "Агент делает не больше 30 новых записей роста в сутки");
+});
+
+test("T-1888 AC-4: предмет, по которому делать нечего, не держит очередь — берется следующий", () => {
+  const s = norm(section(skill(), "Предмет и факты"));
+  let at = -1;
+  for (const w of ["ответ на твой вопрос", "«пересмотреть»", "новый факт к своей записи", "очередь из `list_growth`"]) {
+    const i = s.indexOf(w, at + 1);
+    assert.ok(i > at, `повода «${w}» нет или он стоит раньше предыдущего`);
+    at = i;
+  }
+  assert.match(s, /делать нечего[^.]*назови[^.]*в ответе[^.]*бери следующий/, "нет перехода к следующему предмету");
+  has(s, "вывод прежний", "решает человек", "ответ уже учтен", "ждешь человека");
+  const ends = s.split(/\.(?: |$)/).filter((x) => x.includes("без изменений"));
+  assert.ok(ends.length, "нет условия «без изменений»");
+  for (const x of ends) assert.match(x, /только[^.]*пройдены все/, "«без изменений» — раньше, чем пройдены все предметы");
 });
 
 // ---------- AC-5: пределы ----------
