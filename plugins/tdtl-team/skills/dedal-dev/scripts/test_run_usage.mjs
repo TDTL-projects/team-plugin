@@ -193,3 +193,167 @@ test("T-1593 AC-3: cost.md говорит, куда писать строку «
   const md = readFileSync(new URL("../cost.md", import.meta.url), "utf8");
   assert.match(md, /«цены нет:[^»]*» — в `dev_run` её не передаёшь, пишешь в запись конца запуска/);
 });
+
+// T-1603: с --since строка «сессия» — только с начала задачи (в одной сессии бывает несколько задач), а без цены названа причина.
+// Спека — specs/T-1603/spec.md. Расшифровки выдуманные.
+const T1603_SINCE = "2026-12-29T14:00:00+05:00"; // = 09:00Z: граница сравнивается по времени, а не по строке
+const T1603_SPENT = ["tokens_in", "tokens_out", "tokens_total", "tool_calls", "model", "started_at", "ended_at"];
+const t1603at = (hm) => `2026-12-29T${hm}.000Z`;
+const t1603a = (hm, id, model, u, ...tools) => rec({ type: "assistant", ...(hm ? { timestamp: t1603at(hm) } : {}),
+  message: { id, model, usage: u, content: tools.map((t) => ({ type: "tool_use", id: t })) } });
+const t1603user = (hm) => rec({ type: "user", timestamp: t1603at(hm), message: { role: "user", content: "дальше" } });
+const t1603file = (lines) => {
+  const f = join(mkdtempSync(join(tmpdir(), "ru-1603-")), "s.jsonl");
+  writeFileSync(f, lines.join("\n") + "\n");
+  return f;
+};
+const t1603role = (file, id, agentType, lines) => {
+  const dir = join(file.replace(/\.jsonl$/, ""), "subagents");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, `agent-${id}.jsonl`), lines.join("\n") + "\n");
+  writeFileSync(join(dir, `agent-${id}.meta.json`), JSON.stringify({ agentType }));
+};
+const t1603run = (argv) => {
+  const out = [];
+  const { log, error } = console;
+  console.log = (s) => out.push(String(s));
+  console.error = () => {};
+  try { assert.equal(main(argv), 0); } finally { console.log = log; console.error = error; }
+  assert.equal(out.length, 1);
+  return JSON.parse(out[0]);
+};
+const t1603pick = (r, keys) => Object.fromEntries(keys.filter((k) => k in r).map((k) => [k, r[k]]));
+// две задачи подряд: первая с 08:00 (Opus), вторая с 09:00 (Sonnet); первый ответ второй задачи — ровно на границе
+const t1603first = () => [
+  t1603user("08:00:00"),
+  t1603a("08:00:10", "m1", "claude-opus-5-5", usage(10_000, 100_000, 1_000_000, 500_000), "a"),
+  t1603a("08:00:11", "m1", "claude-opus-5-5", usage(10_000, 100_000, 1_000_000, 500_000), "b"),
+  t1603a("08:10:00", "m2", "claude-opus-5-5", usage(20_000, 200_000), "c"),
+  t1603a("08:20:00", "m3", "claude-opus-5-5", usage(30_000, 300_000)),
+];
+const t1603second = () => [
+  t1603a("09:00:00", "m4", "claude-sonnet-5-5", usage(1000, 40_000, 2_000_000, 300_000)),
+  t1603a("09:00:06", "m4", "claude-sonnet-5-5", usage(1000, 40_000, 2_000_000, 300_000), "d"),
+  t1603a("09:30:00", "m5", "claude-sonnet-5-5", usage(2000, 60_000), "e"),
+  rec({ type: "system", timestamp: t1603at("09:31:00") }),
+];
+const T1603_SECOND = { tokens_in: 2_303_000, tokens_out: 100_000, tokens_total: 2_403_000, tool_calls: 2, model: "claude-sonnet-5-5",
+  started_at: t1603at("09:00:00"), ended_at: t1603at("09:31:00") };
+const T1603_WHOLE = { tokens_in: 3_863_000, tokens_out: 700_000, tokens_total: 4_563_000, tool_calls: 5, model: "claude-opus-5-5",
+  started_at: t1603at("08:00:00"), ended_at: t1603at("09:31:00") };
+
+test("T-1603 AC-1: с --since токены, вызовы, модель, начало и конец — только по записям с начала задачи, граница та же, что у цены", () => {
+  const f = t1603file([...t1603first(), ...t1603second(),
+    // без отметки времени — в цену после --since не идёт, значит и в токены не идёт
+    t1603a(null, "nt", "claude-sonnet-5-5", usage(7, 7_000_000), "z"),
+    // запись субагента в том же файле: в цене есть, в токенах строки «сессия» нет
+    rec({ type: "assistant", isSidechain: true, timestamp: t1603at("09:10:00"), message: { id: "s1", model: "claude-sonnet-5-5", usage: usage(0, 1_000_000), content: [{ type: "tool_use", id: "s" }] } })]);
+  const r = t1603run(["--since", T1603_SINCE, f]);
+  assert.deepEqual(t1603pick(r, T1603_SPENT), T1603_SECOND);
+  assert.equal(r.cost_usd, 11.956);
+});
+
+test("T-1603 AC-2: две задачи в одной сессии — сумма их токенов и вызовов равна всей сессии", () => {
+  // граница между ответами; у скрипта нет верхней границы, поэтому отчёт первой задачи — по расшифровке, обрезанной на границе
+  const first = t1603run(["--since", t1603at("08:00:00"), t1603file(t1603first())]);
+  const second = t1603run(["--since", T1603_SINCE, t1603file([...t1603first(), ...t1603second()])]);
+  const sum = (k) => first[k] + second[k];
+  for (const k of ["tokens_in", "tokens_out", "tokens_total", "tool_calls"]) assert.equal(sum(k), T1603_WHOLE[k], k);
+});
+
+test("T-1603 AC-3: граница посреди ответа из нескольких строк — во второй задаче он посчитан один раз, как в цене", () => {
+  const split = (hm, ...tools) => t1603a(hm, "split", "claude-sonnet-5-5", usage(3000, 5000), ...tools);
+  const f = t1603file([
+    t1603a("08:30:00", "m0", "claude-sonnet-5-5", usage(100_000, 200_000), "p"),
+    split("08:59:59", "x"), split("09:00:01", "y"), split("09:00:02"),
+    t1603a("09:10:00", "m9", "claude-sonnet-5-5", usage(1000, 2000)),
+  ]);
+  const r = t1603run(["--since", T1603_SINCE, f]);
+  assert.deepEqual(t1603pick(r, ["tokens_in", "tokens_out", "tokens_total", "tool_calls", "started_at", "ended_at"]),
+    { tokens_in: 4000, tokens_out: 7000, tokens_total: 11_000, tool_calls: 1, started_at: t1603at("09:00:01"), ended_at: t1603at("09:10:00") });
+  assert.equal(r.cost_usd, 0.078);
+});
+
+test("T-1603 AC-4: без --since вывод прежний; после начала записей нет или --since не читается — токенов и времени нет, причина названа", () => {
+  const f = t1603file([...t1603first(), ...t1603second()]);
+  const old = t1603run([f]);
+  assert.deepEqual(t1603pick(old, T1603_SPENT), T1603_WHOLE);
+  for (const k of ["no_price_reason", "roles", "roles_error"]) assert.equal(k in old, false, `без --since появилось ${k}`);
+  const unknown = t1603run([t1603file([t1603a("08:00:00", "m", "claude-novaya-9", usage(1, 1))])]);
+  assert.equal("cost_usd" in unknown, false);
+  assert.equal("no_price_reason" in unknown, false);
+
+  const empty = t1603run(["--since", t1603at("10:00:00"), f]);
+  assert.deepEqual(t1603pick(empty, [...T1603_SPENT, "cost_usd"]), {});
+  assert.equal(empty.no_price_reason, "расход не посчитан");
+  assert.deepEqual(empty.roles, []);
+
+  for (const argv of [["--since", "вчера", f], ["--since", "", f], [f, "--since"]]) {
+    const r = t1603run(argv);
+    assert.deepEqual(t1603pick(r, [...T1603_SPENT, "cost_usd", "roles"]), {}, JSON.stringify(argv));
+    assert.equal(r.no_price_reason, "расход не посчитан", JSON.stringify(argv));
+  }
+
+  // после начала есть записи, но ни одного ответа модели: null в dev_run не принимается — поля с ним нет
+  const silent = t1603run(["--since", T1603_SINCE, t1603file([...t1603first(), t1603user("09:05:00")])]);
+  assert.equal(silent.no_price_reason, "расход не посчитан");
+  assert.deepEqual(Object.keys(silent).filter((k) => silent[k] === null), []);
+});
+
+test("T-1603 AC-5: нет цены — no_price_reason одним из трёх значений dev_run; есть цена — поля нет", () => {
+  const since = ["--since", T1603_SINCE];
+  const one = (model, u) => t1603a("09:05:00", "m", model, u);
+  const noPrice = (argv, reason, what) => {
+    const r = t1603run(argv);
+    assert.equal("cost_usd" in r, false, what);
+    assert.equal(r.no_price_reason, reason, what);
+    return r;
+  };
+
+  noPrice([...since, join(tmpdir(), "нет-такой-расшифровки-1603.jsonl")], "среда не отдала расход", "файла нет");
+  const prev = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = mkdtempSync(join(tmpdir(), "ru-1603-none-"));
+  try { noPrice(since, "среда не отдала расход", "расшифровок нет вовсе"); }
+  finally { if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prev; }
+
+  const lead = noPrice([...since, t1603file([one("claude-novaya-9", usage(1, 2))])], "нет цены модели", "модель ведущего");
+  assert.equal(lead.tokens_total, 3); // токены есть и без цены
+  const withRole = t1603file([one("claude-sonnet-5-5", usage(1, 1))]);
+  t1603role(withRole, "n", "tdtl-team:reviewer", [t1603a("09:06:00", "r", "claude-novaya-9", usage(1, 1))]);
+  noPrice([...since, withRole], "нет цены модели", "модель роли");
+
+  noPrice([...since, t1603file([one("claude-sonnet-5-5", { ...usage(1, 1), speed: "fast" })])], "расход не посчитан", "fast");
+  noPrice([...since, t1603file([one("claude-sonnet-5-5", { ...usage(1, 1), iterations: [{}, {}] })])], "расход не посчитан", "многошаговый ответ");
+
+  const priced = t1603run([...since, t1603file([
+    t1603a("08:00:00", "old", "claude-novaya-9", usage(1, 1)), // чужая задача без цены своей не мешает
+    one("claude-sonnet-5-5", usage(0, 1_000_000))])]);
+  assert.equal(priced.cost_usd, 10);
+  assert.equal("no_price_reason" in priced, false);
+});
+
+test("T-1603 AC-6: строки ролей и цена прежние; у ведущего после начала записей нет — они всё равно в выводе, причины нет", () => {
+  const f = t1603file([t1603a("08:00:00", "lead", "claude-sonnet-5-5", usage(0, 1_000_000))]);
+  t1603role(f, "old", "tdtl-team:reviewer", [t1603a("08:00:00", "o1", "claude-opus-5-5", usage(0, 1_000_000))]);
+  // роль начата до задачи: строки нет, но ответы после начала в цене — как было
+  t1603role(f, "over", "tdtl-team:dev-executor", [t1603a("08:50:00", "v1", "claude-sonnet-5-5", usage(0, 1_000_000)),
+    t1603a("09:20:00", "v2", "claude-sonnet-5-5", usage(0, 3_000_000))]);
+  // запись роли без отметки времени в её строке считалась и считается
+  t1603role(f, "new", "tdtl-team:reviewer", [t1603a("09:05:00", "n1", "claude-opus-5-5", usage(0, 1_000_000), "t"),
+    t1603a("09:07:00", "n2", "claude-opus-5-5", usage(0, 2_000_000)), t1603a(null, "n3", "claude-opus-5-5", usage(5, 7))]);
+  const r = t1603run(["--since", T1603_SINCE, f]);
+  assert.equal(r.cost_usd, 90);
+  assert.deepEqual(r.roles, [{ role: "ревьюер", agent: "tdtl-team:reviewer", model: "claude-opus-5-5", tokens_in: 5, tokens_out: 3_000_007,
+    tokens_total: 3_000_012, tool_calls: 1, started_at: t1603at("09:05:00"), ended_at: t1603at("09:07:00") }]);
+  assert.equal("roles_error" in r, false);
+  assert.equal("no_price_reason" in r, false);
+  assert.deepEqual(t1603pick(r, T1603_SPENT), {});
+});
+
+test("T-1603 AC-7: cost.md — вывод с причиной передают в dev_run как есть, время ролей не по памяти", () => {
+  const md = readFileSync(new URL("../cost.md", import.meta.url), "utf8");
+  assert.match(md, /`no_price_reason`|причин/);
+  assert.match(md, /нет `started_at` и `ended_at`[^.\n]*`date -u`[^\n]*?остальное[^.\n]*передаёшь как есть/i);
+  assert.ok(md.split("\n").some((l) => /врем[^.\n]{0,40}рол|рол[^.\n]{0,40}врем/i.test(l) && /--roles/.test(l) && /date -u/.test(l) && /по памяти/.test(l)),
+    "нет строки: время ролей — из run-usage.mjs --roles или date -u, не по памяти");
+});

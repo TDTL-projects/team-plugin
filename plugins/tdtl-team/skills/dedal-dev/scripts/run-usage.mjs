@@ -5,12 +5,15 @@
 // Без аргумента — самый свежий *.jsonl из папки текущего каталога и из всех папок ~/.claude/projects/ (T-0814) (имя папки — путь cwd,
 // где «/» и «.» заменены на «-»; корень настроек можно сменить переменной CLAUDE_CONFIG_DIR).
 // Печатает JSON {tokens_in, tokens_out, tokens_total, tool_calls, started_at, ended_at, model, cost_usd}.
+// С --since (T-1603) токены, вызовы, модель, начало и конец — тоже только по записям ведущего не раньше начала (граница та же,
+// что у цены; запись без отметки времени не считается). Записей нет или --since не читается — этих полей нет; null не печатаем.
+// Нет cost_usd — поле no_price_reason: «среда не отдала расход», «нет цены модели» или «расход не посчитан» (в этом порядке).
 // cost_usd — оценка по ценам API (PRICES ниже) на момент вызова: ответы ведущей сессии и ролей (субагенты — файлы
 // <сессия>/subagents/*.jsonl) с отметкой времени не раньше --since — начала этого запуска (в одной сессии бывает несколько
 // запусков: без --since цена копилась бы за всю сессию и задваивалась). Ответы после вызова и роли, которые ещё идут, в неё
 // не попадают. Модель без цены, режим fast, многошаговый ответ (usage.iterations) — cost_usd нет: строка останется
 // в dev_run unpriced, не выдумываем.
-// Нет файла — печатает {} и код 0: честно, среда не отдала.
+// Нет файла — код 0: честно, среда не отдала. Без --since печатает {}, с --since — только no_price_reason.
 //
 // ВНИМАНИЕ: формат расшифровки и полей message.usage в документации Claude Code не описан. Здесь — то, что видно в файлах
 // на 27.11.2026; проверит проба T-0782. Что заметили:
@@ -49,8 +52,17 @@ export function latestJsonl(dir) {
 
 const n = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
+/** T-1603: общий отбор по отметке времени для токенов и цены: не раньше since (включительно), сравнивается время, а не строка;
+ *  запись без отметки не проходит, кривой since не пропускает ничего; since === null — проходит всё. */
+function notBefore(since) {
+  if (since === null) return () => true;
+  const from = Date.parse(since);
+  return (o) => typeof o.timestamp === "string" && Date.parse(o.timestamp) >= from;
+}
+
 /** Сумма по строкам расшифровки. Пустой результат — {}. sidechain: true — считать и записи субагента (файл роли). */
-export function summarize(text, { sidechain = false } = {}) {
+export function summarize(text, { sidechain = false, since = null } = {}) {
+  const inRange = notBefore(since);
   const usage = new Map(); // message.id → {usage, model}
   let anon = 0;
   const tools = new Set();
@@ -62,6 +74,7 @@ export function summarize(text, { sidechain = false } = {}) {
     try { o = JSON.parse(line); } catch { continue; }
     if (!o || typeof o !== "object") continue;
     if (o.isSidechain === true && !sidechain) continue;
+    if (!inRange(o)) continue;
     if (typeof o.timestamp === "string" && !Number.isNaN(Date.parse(o.timestamp))) {
       if (!first || Date.parse(o.timestamp) < Date.parse(first)) first = o.timestamp;
       if (!last || Date.parse(o.timestamp) > Date.parse(last)) last = o.timestamp;
@@ -144,8 +157,7 @@ export function priceOf(model, u) {
 /** Ответы моделей из расшифровок (ведущая + субагенты): usage — один раз на message.id во всех файлах,
  *  записи isSidechain считаются (это роли). Кривой since — пусто. */
 function answers(texts, since) {
-  const from = since === null ? NaN : Date.parse(since);
-  if (since !== null && Number.isNaN(from)) return [];
+  const inRange = notBefore(since);
   const seen = new Map();
   let anon = 0;
   for (const text of texts) {
@@ -156,7 +168,7 @@ function answers(texts, since) {
       if (!o || o.type !== "assistant" || !o.message || typeof o.message !== "object") continue;
       const m = o.message;
       if (!m.usage || typeof m.usage !== "object") continue;
-      if (!Number.isNaN(from) && !(typeof o.timestamp === "string" && Date.parse(o.timestamp) >= from)) continue;
+      if (!inRange(o)) continue;
       if (typeof m.model === "string" && m.model.startsWith("<")) continue; // служебные ответы без модели
       seen.set(m.id ? `id:${m.id}` : `anon:${anon++}`, { model: m.model, u: m.usage });
     }
@@ -250,12 +262,15 @@ export function main(argv) {
   if (roles) { console.log(JSON.stringify(file && existsSync(file) ? roleRows(file, since) : [])); return 0; }
   let text;
   try { text = file ? readFileSync(file, "utf8") : null; } catch { text = null; }
-  const out = text === null ? {} : summarize(text);
-  if (text !== null && Object.keys(out).length) {
+  const out = text === null ? {} : summarize(text, { since });
+  if (since !== null && out.model === null) delete out.model;                           // dev_run не принимает null
+  let lost = [];
+  // с --since у ведущего может не быть записей после начала, а цена и роли есть
+  if (text !== null && (since !== null || Object.keys(out).length)) {
     const texts = [text, ...subagentTexts(file)];
     const cost = sessionCost(texts, since);
     if (cost !== null) out.cost_usd = cost;
-    const lost = cost === null ? unpriced(texts, since) : [];
+    lost = cost === null ? unpriced(texts, since) : [];
     if (lost.length) console.error(`цены нет: в PRICES (run-usage.mjs) нет модели ${lost.join(", ")}`);   // не в JSON: он целиком уходит в dev_run
     // T-0871: с --since — строки ролей этого запуска тем же выводом (строка «сессия» уходит в dev_run одним вызовом)
     if (since !== null && !Number.isNaN(Date.parse(since))) {
@@ -265,6 +280,9 @@ export function main(argv) {
         r.unreadable ? `расшифровок ролей не читаются: ${r.unreadable}` : null].filter(Boolean).join("; ");
       if (err) out.roles_error = err;
     }
+  }
+  if (since !== null && !("cost_usd" in out)) {
+    out.no_price_reason = text === null ? "среда не отдала расход" : lost.length ? "нет цены модели" : "расход не посчитан";
   }
   console.log(JSON.stringify(out));
   return 0;
