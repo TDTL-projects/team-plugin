@@ -16,7 +16,10 @@ test("AC-1: база сама по себе — не повод для opus у �
   assert.equal(model("| тесты до кода |"), " sonnet; opus — доступ, деньги, данные клиентов ");
   assert.equal(model("| исполнитель |"), " sonnet; opus — там же и два возврата ревьюера ");
   assert.match(line(roles, "| ревьюер |"), /\| opus \|/);
-  assert.match(dd("refs/ceiling.md"), /база сама по себе — ещё не opus/);
+  const m = line(dd("refs/ceiling.md"), "**Модель**");
+  assert.match(m, /база сама по себе — ещё не opus/);
+  assert.match(m, /Opus — когда задача решает, кто что видит или делает: новая или изменённая политика, права на функцию/);
+  assert.match(m, /Сомневаешься — opus/);
   assert.doesNotMatch(agent("dev-executor.md"), /база, доступ, деньги/);
 });
 
@@ -24,6 +27,8 @@ test("AC-2: тесты и исполнитель — куском до трёх 
   const p = line(dd("refs/ceiling.md"), "**Куски**");
   assert.match(p, /не больше трёх пунктов «Готово, когда»/);
   assert.match(p, /новый вызов[^.]*не продолжение/);
+  assert.match(p, /Сначала все куски тестов, каждый под своим замком, потом код/);
+  assert.match(dd("refs/one-session.md"), /пунктов «Готово, когда» не больше трёх/);
   for (const a of ["dev-executor.md", "spec-tests.md"]) assert.match(agent(a), /Назван кусок — делаешь только его/, a);
 });
 
@@ -41,7 +46,7 @@ test("AC-5: третий круг — последний без вопроса; 
   assert.match(c, /Круг 3 идёт сам/);
   assert.doesNotMatch(c, /Круги 3, 4 и 5|пятого круга/);
   assert.match(c, /Блокер в круге 3 — остановка и Q-… с советом: чинить дальше или слить с записанным остатком/);
-  assert.match(c, /Доступ, деньги и потеря данных в остаток не уходят/);
+  assert.match(c, /доступ, деньги, потеря данных, замок и правки проверок — никогда/);
 });
 
 test("AC-6: потолок цены запуска — до каждого вызова роли", () => {
@@ -50,6 +55,8 @@ test("AC-6: потолок цены запуска — до каждого вы�
   assert.match(p, /run-usage\.mjs --since/);
   assert.match(p, /40 \$/);
   assert.match(p, /четыре часа/);
-  assert.match(p, /«остановка»/);
+  assert.match(p, /`op_step` `wait`: `code` «срок»[^.]*`due_at` через 10 минут/);
+  assert.match(p, /Второй потолок подряд без нового коммита — вопрос человеку/);
+  assert.match(dd("studio-call.md"), /Потолок запуска — `wait`, `code` «срок»/);
   assert.match(line(dd("task.md"), "**7. Код**"), /кусками, `refs\/ceiling\.md`/);
 });
