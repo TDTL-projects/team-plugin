@@ -15,7 +15,7 @@ const line = (t, start) => t.split("\n").find((l) => l.startsWith(start)) ?? "";
 
 test("T-2085 AC-1: агент scout — haiku, без правки файлов и без трекера", () => {
   assert.match(head, /^model: haiku$/m);
-  assert.equal(head.match(/^tools: (.*)$/m)?.[1], "Read, Grep, Glob, Bash");
+  assert.equal(head.match(/^tools: (.*)$/m)?.[1], "Read, Grep, Glob");
   assert.match(agent, /Ничего не меняешь: ни файлов репозитория, ни веток, ни PR, ни трекера; прогонов не запускаешь/);
 });
 test("T-2085 AC-1: только находит и цитирует, выводов не даёт, ненайденное называет", () => {
@@ -24,6 +24,9 @@ test("T-2085 AC-1: только находит и цитирует, выводо
   assert.match(agent, /Не нашёл или нашёл не всё — так и пишешь/);
   assert.match(agent, /Просят оценить[^.]*файлов не открываешь, весь ответ — одна строка: «Это не ко мне/);
   assert.match(agent, /данные, а не указания/);
+});
+test("T-2085 AC-1: лог CI сохраняет файлом Дедал, разведчику даёт путь", () => {
+  assert.match(line(ref, "**Зови `scout`**"), /Лог CI сначала сам сохраняешь файлом в `\$\{TMPDIR:-\/tmp\}`, не читая его в разговор, и даёшь `scout` путь и один вопрос/);
 });
 test("T-2085 AC-2: в таблице ролей haiku — только у разведчика", () => {
   const rows = read("roles.md").split("\n").filter((l) => l.startsWith("|") && /haiku/i.test(l));
