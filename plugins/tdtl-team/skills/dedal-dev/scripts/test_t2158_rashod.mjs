@@ -13,7 +13,7 @@ const ceiling = read("skills", "dedal-dev", "refs", "ceiling.md");
 
 test("T-2158 AC-2: модель выбирают по куску; доступ и деньги остаются на opus", () => {
   const m = line(ceiling, "**Модель**");
-  assert.match(m, /на кусок, а не на задачу: доступ и деньги — отдельным куском на opus/);
+  assert.match(m, /на кусок, а не на задачу: доступ, вход, деньги и данные клиентов — отдельным куском на opus/);
   assert.match(m, /Сомневаешься — opus/);
 });
 
@@ -38,12 +38,12 @@ test("T-2158 AC-5: редкое не тестируют, важное — все
   assert.match(t, /Доступ, вход, деньги, данные клиентов, потеря данных и «обязательный тест» — всегда с тестом/);
   for (const f of [["agents", "dev-executor.md"], ["skills", "dedal-dev", "refs", "short-checks.md"]]) {
     assert.match(read(...f), /один раз, на законченном коде/, f.join("/"));
-    assert.match(read(...f), /если меняешь таблицу, политику, права или функцию с правами владельца tradelab-app/, f.join("/"));
+    assert.match(read(...f), /если меняешь базу tradelab-app/, f.join("/"));
   }
 });
 
 test("T-2158 AC-4: линия ТД+XP зовёт тесты про доступ, деньги и данные клиентов на opus", () => {
-  assert.match(read("skills", "take-task", "steps.md"), /^`spec-tests`.*Доступ, деньги, данные клиентов — opus, `effort: high`/m);
+  assert.match(read("skills", "take-task", "steps.md"), /^`spec-tests`.*Доступ, вход, деньги, данные клиентов — opus, `effort: high`/m);
 });
 
 test("T-2158 AC-6: цену треда проекта берут из get_session", () => {

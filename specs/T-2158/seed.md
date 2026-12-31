@@ -9,7 +9,7 @@
 Дедал и треды проекта, которые ведут Nexus. Пример: исполнитель запускает экранные тесты и ждёт их 10 минут одной командой; память за это время пропадает, и следующий шаг заново оплачивает весь разговор. Станет: такую команду хук не пускает, прогон идёт в фоне, роль смотрит итог короткими проверками.
 ## Готово, когда
 1. AC-1. Роли `spec-tests`, `dev-executor`, `dev-tester` и `reviewer` не могут ждать одной командой Bash дольше 4 минут: хук отказывает и говорит, что делать. Команда в фоне, команда до 4 минут, ведущая сессия, люди и другие агенты - без изменений; сбой хука работу не останавливает.
-2. AC-2. Модель выбирают на кусок, а не на всю задачу: доступ, деньги и данные клиентов - на Opus, остальные куски - на Sonnet. У `spec-tests` в заголовке Sonnet, раньше модель бралась от ведущей сессии. «Сомневаешься - Opus» остаётся.
+2. AC-2. Модель выбирают на кусок, а не на всю задачу: доступ, вход, деньги и данные клиентов - на Opus, остальные куски - на Sonnet. У `spec-tests` в заголовке Sonnet, раньше модель бралась от ведущей сессии. «Сомневаешься - Opus» остаётся.
 3. AC-3. Размер разговора ограничен: у тестов и исполнителя сжатие на 150 тысячах токенов, у ревьюера на 200 тысячах; ведущей сессии сказано держаться около 200 тысяч и открывать следующую часть задачи новым запуском.
 4. AC-4. Тесты до кода пишутся со средним усилием, на Opus - с высоким, в линии ТД+XP тоже. Ревьюер - высокое, как сейчас.
 5. AC-5. Тестов меньше и гоняют их реже: на пункт - основной случай и по одному тесту на важный отказ; редкий край, вид и слова экрана - без теста. Свои экраны и мутации - один раз, на законченном коде. Доступ, вход, деньги, данные клиентов и потеря данных - всегда с тестом.
@@ -28,7 +28,7 @@
 - Ветка: от `main`, PR в `main`
 - Режим и сложность: «задача», обычная
 - Техпроект: нет - одиночная задача
-- Участок: plugins/tdtl-team/hooks/guard-wait.mjs, plugins/tdtl-team/hooks/hooks.json, plugins/tdtl-team/hooks/test_guard_wait.mjs, plugins/tdtl-team/agents/spec-tests.md, plugins/tdtl-team/agents/dev-executor.md, plugins/tdtl-team/agents/reviewer.md, plugins/tdtl-team/skills/dedal-dev/roles.md, plugins/tdtl-team/skills/dedal-dev/cost.md, plugins/tdtl-team/skills/dedal-dev/refs/ceiling.md, plugins/tdtl-team/skills/dedal-dev/refs/short-checks.md, plugins/tdtl-team/skills/dedal-dev/scripts/test_t2158_rashod.mjs, plugins/tdtl-team/skills/dedal-dev/scripts/test_t1313_signals.mjs, plugins/tdtl-team/skills/take-task/steps.md, specs/T-2158
+- Участок: plugins/tdtl-team/hooks/guard-wait.mjs, plugins/tdtl-team/hooks/hooks.json, plugins/tdtl-team/hooks/test_guard_wait.mjs, plugins/tdtl-team/agents/spec-tests.md, plugins/tdtl-team/agents/dev-executor.md, plugins/tdtl-team/agents/reviewer.md, plugins/tdtl-team/skills/dedal-dev/roles.md, plugins/tdtl-team/skills/dedal-dev/cost.md, plugins/tdtl-team/skills/dedal-dev/refs/ceiling.md, plugins/tdtl-team/skills/dedal-dev/refs/short-checks.md, plugins/tdtl-team/skills/dedal-dev/scripts/test_t2158_rashod.mjs, plugins/tdtl-team/skills/dedal-dev/scripts/test_t1313_signals.mjs, plugins/tdtl-team/skills/take-task/steps.md, README.md, specs/T-2158
 - Затрагивает: каждый запуск Дедала и Паровоза, где работают роли
 - Меняет базу: нет
 - Подход: действующие правила не меняются - СП-341 и СП-330 уже говорят то же, навык их исполняет. Подробности - в `refs/ceiling.md`, он вне счёта чтения запуска
