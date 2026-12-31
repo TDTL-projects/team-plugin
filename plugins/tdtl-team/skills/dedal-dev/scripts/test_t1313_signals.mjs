@@ -20,11 +20,11 @@ const section = (text, head) => {
 };
 const LEVELS = ["low", "medium", "high", "xhigh", "max"];
 
-test("T-1313 AC-1: effort в заголовке пяти агентов; ревьюер и тесты до кода — не ниже high; dev-checker — high («да» Ерлана 12.12)", () => {
+test("T-1313 AC-1: effort в заголовке пяти агентов; ревьюер — не ниже high, тесты до кода — не ниже medium (слово Ерлана 31.12, T-2158); dev-checker — high («да» Ерлана 12.12)", () => {
   for (const a of ["dev-executor", "reviewer", "spec-tests", "dev-tester", "golem"]) {
     assert.ok(LEVELS.includes(effort(a)), `у ${a} нет допустимого effort (${effort(a)})`);
   }
-  for (const a of ["reviewer", "spec-tests"]) assert.ok(LEVELS.indexOf(effort(a)) >= LEVELS.indexOf("high"), `${a}: ${effort(a)}`);
+  for (const [a, min] of [["reviewer", "high"], ["spec-tests", "medium"]]) assert.ok(LEVELS.indexOf(effort(a)) >= LEVELS.indexOf(min), `${a}: ${effort(a)}`);
   assert.equal(effort("dev-checker"), "high");
 });
 
