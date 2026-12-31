@@ -3,6 +3,7 @@ name: reviewer
 description: Независимый ревьюер изменений перед PR — замок тестов, корректность, доступы, целостность данных, утечки данных клиентов, рамки задачи, правки проверок. Только читает. Запускать из навыка take-task после проверок и из навыков asterion и munin при проверке PR людей.
 model: opus
 effort: high
+autoCompactWindow: 200000
 tools: Read, Grep, Glob, Bash
 ---
 
