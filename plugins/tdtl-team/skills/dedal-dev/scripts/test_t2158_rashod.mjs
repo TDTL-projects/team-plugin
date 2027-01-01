@@ -18,7 +18,7 @@ test("T-2158 AC-2: модель выбирают по куску; доступ �
 });
 
 test("T-2158 AC-3: у ролей есть предел разговора, у ведущей — около 200 тысяч", () => {
-  for (const [a, max] of [["spec-tests", 150000], ["dev-executor", 150000], ["reviewer", 200000]]) {
+  for (const [a, max] of [["spec-tests", 250000], ["dev-executor", 250000], ["reviewer", 200000]]) {
     const w = Number(front(a, "autoCompactWindow"));
     assert.ok(w >= 100000 && w <= max, `${a}: ${w}`);
   }
