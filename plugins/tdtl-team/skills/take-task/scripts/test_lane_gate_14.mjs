@@ -13,10 +13,10 @@ const line = readFileSync(join(dir, "SKILL.md"), "utf8").split("\n").find((l) =>
 test("T-1200 AC-27: take-task — вердикт по PR засчитывается по репозиторию PR, по зерну — по линии задачи", () => {
   assert.ok(line, "нет пункта «Вердикты засчитываются…»");
   assert.match(line, /по репозиторию PR/);
-  assert.match(line, /tradelab-app, tl-pm-demo, team-plugin и tradelab-orda — только участник «Астерион»[^.]*по задаче P-08 тоже/);
+  assert.match(line, /tradelab-app, tl-pm-demo, team-plugin и tradelab-orda — только участник «Астерион»[^.]*по задаче SP-32 тоже/);
   assert.match(line, /DocsSystem — участник «Мунин» или владелец линии — участник «Наиль»/);
-  assert.match(line, /[Вв]ердикт по зерну — проверяющий линии задачи: P-08 — «Мунин» или «Наиль», остальные — «Астерион»/);
-  assert.doesNotMatch(line, /по задаче P-08 запись участника «Астерион» — не вердикт/, "старое правило по линии");
+  assert.match(line, /[Вв]ердикт по зерну — проверяющий линии задачи: ТД\+XP — «Мунин» или «Наиль», остальные — «Астерион»/);
+  assert.doesNotMatch(line, /по задаче (P-08|SP-32) запись участника «Астерион» — не вердикт/, "старое правило по линии");
   assert.match(line, /запись Ерлана — не вердикт/);
   assert.match(line, /Комментарии в PR на GitHub за «да» и за вердикт не считаются/);
 });

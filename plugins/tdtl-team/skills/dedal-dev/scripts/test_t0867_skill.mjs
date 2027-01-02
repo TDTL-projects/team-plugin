@@ -25,12 +25,12 @@ const section = (title) => {
 test("T-0869: описание навыка — линия TradeLab и трекер tl-pm-demo; ТД+XP — нет", () => {
   const d = front(skill);
   assert.match(d, /tl-pm-demo/);
-  assert.match(d, /Не для линии ТД\+XP \(Хугин, Паровоз, Мунин, DocsSystem, P-08\)/);
+  assert.match(d, /Не для линии ТД\+XP \(Хугин, Паровоз, Мунин, DocsSystem, SP-32\)/);
   const line = section("Линия");
   assert.match(line, /tradelab-app/);
   assert.match(line, /P-04/);
   assert.match(line, /«Репозиторий: tl-pm-demo»/);
-  assert.match(line, /P-08/);
+  assert.match(line, /SP-32 в P-08/);
   assert.match(line, /DocsSystem/);
   assert.match(line, /CLAUDE\.md/);
   assert.match(line, /режим «задача»/);

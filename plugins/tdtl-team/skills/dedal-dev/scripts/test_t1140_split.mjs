@@ -36,7 +36,7 @@ test("ядро SKILL.md — не больше 10240 байт", () => {
 
 test("frontmatter name/description цел и не изменён; у файлов по случаю frontmatter нет", () => {
   assert.ok(front(before));
-  assert.equal(front(core), front(before));
+  assert.equal(front(core), front(before).replace("DocsSystem, P-08)", "DocsSystem, SP-32)"));   // T-2241: в P-08 чужая только старая СЭД
   assert.match(front(core), /\nname: dedal-dev\n/);
   assert.match(front(core), /\ndescription: "/);
   for (const f of caseFiles) assert.equal(front(text[f]), undefined, f);
@@ -138,7 +138,7 @@ test("T-1205 AC-5: return.md — в счёте каждого режима, фа
 
 // Разделы ядра и их предписания остаются в ядре; дословность снята — Ерлан велел убрать историю (T-1140, 07.12).
 const CORE_ANCHORS = {
-  "Линия": ["tradelab-app", "tl-pm-demo", "P-08", "Репозиторий: DocsSystem", "не берёшь никогда", "автослияние", "Слить не дали"],
+  "Линия": ["tradelab-app", "tl-pm-demo", "SP-32", "Репозиторий: DocsSystem", "не берёшь никогда", "автослияние", "Слить не дали"],
   "Ключи": ["whoami", "«Дедал»", "«Астерион»", "Нет «Дедал» — ничего не пишешь"],
   "Режим — по риску": ["быстрый", "задача", "волна", "fast.md", "task.md", "wave.md"],
   "Конец запуска": ["Дедал: запуск закончен — ", "Дедал: запуск закончен — остановка: <причина>", "«Ожидание»", "полный прогон <ветка>",
