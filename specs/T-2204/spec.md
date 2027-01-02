@@ -14,6 +14,7 @@
 |---|---|
 | AC-1 | `asterion/scripts/test_t2204_rashod.mjs` |
 | AC-2, AC-3 | `dedal-dev/scripts/test_t2204_cost.mjs` |
+| AC-3, запись в журнале, которую сторож не закроет (по ревью) | `dedal-dev/scripts/test_t2204_thread_log.mjs`, замок `tests-2.lock` |
 
 AC-4 сделан (кнопка A-0512). AC-5 — замер через 7 суток после выпуска, запросом к `dev_runs`.
 До правки красные все 10 новых тестов. Прежние тесты не меняются.
