@@ -4,7 +4,8 @@
 //   node run-usage.mjs --roles --since <ISO начала запуска> [путь]   — строки ролей для dev_run (T-0871), JSON-массив
 // Без аргумента — самый свежий *.jsonl из папки текущего каталога и из всех папок ~/.claude/projects/ (T-0814) (имя папки — путь cwd,
 // где «/» и «.» заменены на «-»; корень настроек можно сменить переменной CLAUDE_CONFIG_DIR).
-// Печатает JSON {tokens_in, tokens_out, tokens_total, tool_calls, started_at, ended_at, model, cost_usd}.
+// Печатает JSON {tokens_in, tokens_out, tokens_total, tool_calls, started_at, ended_at, model, tokens_cache_read, tokens_cache_write, cost_usd}.
+// tokens_cache_read и tokens_cache_write (T-2204) — кэш только ведущей, без ролей; в tokens_in он тоже входит. Ответов ведущей нет — полей нет.
 // С --since (T-1603) токены, вызовы, модель, начало и конец — тоже только по записям ведущего не раньше начала (граница та же,
 // что у цены; запись без отметки времени не считается). Записей нет или --since не читается — этих полей нет; null не печатаем.
 // Нет cost_usd — поле no_price_reason: «среда не отдала расход», «нет цены модели» или «расход не посчитан» (в этом порядке).
@@ -99,6 +100,26 @@ export function summarize(text, { sidechain = false, since = null } = {}) {
   const model = [...models.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
   return { tokens_in: tin, tokens_out: tout, tokens_total: tin + tout, tool_calls: tools.size + toolsNoId,
     started_at: first, ended_at: last, model };
+}
+
+/** T-2204: чтение и запись кэша ведущей сессии; отбор тот же, что у summarize (без субагентов, usage один раз на message.id).
+ *  Ответов нет — {}: «не знаем», а не ноль. */
+function cacheTokens(text, since) {
+  const usage = new Map();
+  let anon = 0;
+  const inRange = notBefore(since);
+  for (const line of String(text).split("\n")) {
+    if (!line.trim()) continue;
+    let o;
+    try { o = JSON.parse(line); } catch { continue; }
+    if (!o || o.type !== "assistant" || o.isSidechain === true || !inRange(o)) continue;
+    const m = o.message;
+    if (m && typeof m === "object" && m.usage && typeof m.usage === "object") usage.set(m.id ? `id:${m.id}` : `anon:${anon++}`, m.usage);
+  }
+  if (!usage.size) return {};
+  let read = 0, write = 0;
+  for (const u of usage.values()) { read += n(u.cache_read_input_tokens); write += n(u.cache_creation_input_tokens); }
+  return { tokens_cache_read: read, tokens_cache_write: write };
 }
 
 /** Самый свежий *.jsonl ведущей сессии во всех папках проектов (T-0814): расшифровка лежит в папке каталога, где сессия
@@ -262,7 +283,7 @@ export function main(argv) {
   if (roles) { console.log(JSON.stringify(file && existsSync(file) ? roleRows(file, since) : [])); return 0; }
   let text;
   try { text = file ? readFileSync(file, "utf8") : null; } catch { text = null; }
-  const out = text === null ? {} : summarize(text, { since });
+  const out = text === null ? {} : { ...summarize(text, { since }), ...cacheTokens(text, since) };
   if (since !== null && out.model === null) delete out.model;                           // dev_run не принимает null
   let lost = [];
   // с --since у ведущего может не быть записей после начала, а цена и роли есть
